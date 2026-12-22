@@ -25,6 +25,9 @@ closeTime: { type: String, default: "18:00" },
     whatsappNumber: { type: String, default: "" },
     whatsappConnected: { type: Boolean, default: false },
     whatsappConnectedAt: { type: Date, default: null },
+    // Meta Cloud API identifiers (webhook mapping ke liye)
+    whatsappPhoneNumberId: { type: String, default: "" },
+    whatsappWabaId: { type: String, default: "" },
   },
   { _id: false }
 );
@@ -42,9 +45,42 @@ const UserSchema = new mongoose.Schema(
       index: true,
     },
 
-    passwordHash: { type: String, required: true },
+    // Pending invite employees ka password empty hota hai; accept ke waqt set hota hai
+    passwordHash: { type: String, default: "" },
 
     emailVerified: { type: Boolean, default: false },
+
+    /* --- Role & team access --- */
+    // "admin" = business owner, "employee" = staff/assistant
+    role: {
+      type: String,
+      enum: ["admin", "employee"],
+      default: "admin",
+      index: true,
+    },
+    // Employee ka account kis admin/business ka hai (admin ke liye null)
+    ownerId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+      index: true,
+    },
+    active: { type: Boolean, default: true },
+    availability: {
+      type: String,
+      enum: ["Available", "Away", "Busy"],
+      default: "Available",
+    },
+
+    /* --- Invite flow (employee ko email invite) --- */
+    inviteTokenHash: { type: String, default: null, index: true },
+    inviteExpiresAt: { type: Date, default: null },
+    invitedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
+    invitedAt: { type: Date, default: null },
 
     /* --- 2-step verification (email OTP) --- */
     otpHash: { type: String, default: null },

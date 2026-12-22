@@ -66,6 +66,13 @@ export async function POST(request) {
     );
   }
 
+  if (user.active === false) {
+    return jsonError(
+      "Your account has been deactivated. Please contact support for assistance.",
+      403
+    );
+  }
+
   // OTP sahi — account verify karo aur session bana do
   user.emailVerified = true;
   user.otpHash = null;
@@ -75,7 +82,14 @@ export async function POST(request) {
   await user.save();
 
   await createSession(user);
-const target = user.onboardingComplete ? next : "/onboarding";
+
+  let target;
+  if (user.role === "employee") {
+    target = next && next !== "/dashboard" ? next : "/inbox";
+  } else {
+    target = user.onboardingComplete ? next : "/onboarding";
+  }
+
   return jsonOk({
    next: target,
     user: { name: user.name, email: user.email },

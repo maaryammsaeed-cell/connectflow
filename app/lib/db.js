@@ -11,7 +11,7 @@ export async function connectDB() {
 
   const uri = process.env.MONGODB_URI;
   if (!uri) {
-    throw new Error("MONGODB_URI missing hai. .env.local check karein.");
+    throw new Error("MONGODB_URI is missing. Check your .env.local file.");
   }
 
   if (!cached.promise) {

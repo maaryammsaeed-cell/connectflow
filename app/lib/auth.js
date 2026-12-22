@@ -8,7 +8,7 @@ import { SESSION_COOKIE, SESSION_TTL_SECONDS } from "./constants";
 function authSecret() {
   const secret = process.env.JWT_SECRET;
   if (!secret) {
-    throw new Error("JWT_SECRET missing hai. .env.local check karein.");
+    throw new Error("JWT_SECRET is missing. Check your .env.local file.");
   }
   return secret;
 }

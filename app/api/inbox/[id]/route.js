@@ -1,0 +1,95 @@
+import mongoose from "mongoose";
+import {
+  getActor,
+  conversationScope,
+  resolveAssigneeId,
+} from "@/app/lib/access";
+import { jsonError, jsonOk, readJson } from "@/app/lib/api";
+import Conversation from "@/app/models/Conversation";
+import { INBOX_STAGES } from "@/app/lib/inbox";
+
+export const runtime = "nodejs";
+
+// Update allowed fields of a conversation (stage, status, assign, notes, reminder)
+export async function PATCH(request, { params }) {
+  const actor = await getActor();
+  if (!actor) return jsonError("Not authenticated.", 401);
+
+  const { id } = await params;
+  if (!mongoose.isValidObjectId(id)) {
+    return jsonError("Invalid conversation id.", 400);
+  }
+
+  // An employee can only update conversations assigned to them
+  const conversation = await Conversation.findOne({
+    _id: id,
+    ...conversationScope(actor),
+  });
+  if (!conversation) return jsonError("Conversation not found.", 404);
+
+  const data = await readJson(request);
+  const update = {};
+
+  if ("stage" in data) {
+    if (!INBOX_STAGES.includes(data.stage)) {
+      return jsonError("Invalid stage.", 400);
+    }
+    update.stage = data.stage;
+  }
+
+  if ("status" in data) {
+    if (!["open", "resolved"].includes(data.status)) {
+      return jsonError("Invalid status.", 400);
+    }
+    update.status = data.status;
+  }
+
+  if ("assignedTo" in data || "assignedToId" in data) {
+    if (!actor.isAdmin) {
+      return jsonError("Only an admin can assign a lead.", 403);
+    }
+
+    const name =
+      typeof data.assignedTo === "string"
+        ? data.assignedTo.trim().slice(0, 80)
+        : "";
+
+    update.assignedTo = name;
+    update.assignedToId = await resolveAssigneeId(actor.businessId, name);
+  }
+
+  if ("notes" in data) {
+    update.notes =
+      typeof data.notes === "string" ? data.notes.trim().slice(0, 2000) : "";
+  }
+
+  if ("reminderAt" in data) {
+    if (data.reminderAt === null || data.reminderAt === "") {
+      update.reminderAt = null;
+    } else {
+      const date = new Date(data.reminderAt);
+      if (Number.isNaN(date.getTime())) {
+        return jsonError("Invalid reminder date.", 400);
+      }
+      update.reminderAt = date;
+    }
+  }
+
+  if ("reminderText" in data) {
+    update.reminderText =
+      typeof data.reminderText === "string"
+        ? data.reminderText.trim().slice(0, 200)
+        : "";
+  }
+
+  if (Object.keys(update).length === 0) {
+    return jsonError("Nothing to update.", 400);
+  }
+
+  Object.assign(conversation, update);
+  await conversation.save();
+
+  return jsonOk({
+    conversation: { _id: String(conversation._id), ...update },
+  });
+}

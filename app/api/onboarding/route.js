@@ -15,7 +15,14 @@ export async function POST(request) {
   const step = Math.min(Math.max(Number(body.step) || 1, 1), 3);
   const business = body.business || {};
 
-  let errors = validateStep(step, business);
+  // Final save par business information aur business setup dono validate karo
+  let errors = body.complete
+    ? {
+        ...validateStep(1, business),
+        ...validateStep(2, business),
+        ...(step === 3 ? validateStep(3, business) : {}),
+      }
+    : validateStep(step, business);
 
   // Live check: sirf wahi fields return karo jo client ne maange hain
   if (Array.isArray(body.fields)) {
@@ -48,16 +55,18 @@ export async function POST(request) {
   const user = await User.findById(session.id);
   if (!user) return jsonError("Account not found.", 404);
 
-  user.business = {
-    ...(user.business?.toObject?.() || {}),
-    ...business,
-    whatsappNumber: normalizeWhatsapp(business.whatsappNumber),
-  };
+  const existingBusiness = user.business?.toObject?.() || {};
+  user.business = { ...existingBusiness, ...business };
+  if (business.whatsappNumber !== undefined) {
+    user.business.whatsappNumber = normalizeWhatsapp(business.whatsappNumber);
+  }
   user.onboardingStep = step;
 
   if (body.complete) {
-    user.business.whatsappConnected = true;
-    user.business.whatsappConnectedAt = new Date();
+    if (step === 3 && user.business.whatsappNumber) {
+      user.business.whatsappConnected = true;
+      user.business.whatsappConnectedAt = new Date();
+    }
     user.onboardingComplete = true;
     user.onboardingCompletedAt = new Date();
   }

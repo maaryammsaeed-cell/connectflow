@@ -2,10 +2,14 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { inputClass, labelClass, ErrorAlert } from "@/app/components/ui";
+import {
+  labelClass,
+  ErrorAlert,
+  FieldError,
+  fieldInputClass,
+} from "@/app/components/ui";
 import BusinessSetup from "./BusinessSetup";
 import OnboardingSidebar from "./OnboardingSidebar";
-import WhatsAppIntegration from "./WhatsAppIntegration";
 
 /* ---------- (a) Lists ---------- */
 const HEADINGS = {
@@ -18,8 +22,8 @@ const HEADINGS = {
     sub: "Tell us more about your business so we can customize your experience.",
   },
   3: {
-    title: "Connect your WhatsApp",
-    sub: "Connect your WhatsApp Business number to start messaging",
+    title: "WhatsApp Integration",
+    sub: "This integration is coming soon.",
   },
 };
 
@@ -43,7 +47,7 @@ const timezones = [
 ];
 
 /* ---------- chhota helper: label + input ---------- */
-function Field({ id, label, required = true, icon, children }) {
+function Field({ id, label, required = true, icon, error, children }) {
   return (
     <div>
       <label htmlFor={id} className={labelClass}>
@@ -57,6 +61,7 @@ function Field({ id, label, required = true, icon, children }) {
           </span>
         ) : null}
       </div>
+      <FieldError>{error}</FieldError>
     </div>
   );
 }
@@ -68,58 +73,116 @@ export default function OnboardingForm({ defaults }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [errors, setErrors] = useState({});
-  const [okFields, setOkFields] = useState({});
   const [saving, setSaving] = useState(false);
   const router = useRouter();
 
   function update(field, value) {
     setForm((prev) => ({ ...prev, [field]: value }));
     setError("");
-    setErrors((prev) => ({ ...prev, [field]: undefined }));
-    setOkFields((prev) => ({ ...prev, [field]: false }));
+    setErrors((prev) => {
+      const next = { ...prev, [field]: undefined };
+      if (field === "openTime" || field === "closeTime") {
+        next.businessHours = undefined;
+      }
+      return next;
+    });
   }
 
-  async function checkField(field) {
+  function validateStep2() {
+    const nextErrors = {};
+    if (!form.category) nextErrors.category = "Please select a business category.";
+    if (!form.businessType) nextErrors.businessType = "Please select a business type.";
+    if (!form.employees) nextErrors.employees = "Please select number of employees.";
+    if (!form.branches) nextErrors.branches = "Please select number of branches.";
+    if (!(form.services || []).length) {
+      nextErrors.services = "Please add at least one primary service.";
+    } else if ((form.services || []).length > 10) {
+      nextErrors.services = "Maximum 10 services allowed.";
+    }
+    if (!(form.workingDays || []).length) {
+      nextErrors.workingDays = "Please select at least one working day.";
+    }
+    if (!form.openTime || !form.closeTime) {
+      nextErrors.businessHours = "Please set your business hours.";
+    } else if (form.openTime >= form.closeTime) {
+      nextErrors.businessHours = "Closing time must be after opening time.";
+    }
+    if (String(form.description || "").length > 500) {
+      nextErrors.description = "Description must be under 500 characters.";
+    }
+    const year = String(form.yearEstablished || "").trim();
+    if (year) {
+      const parsed = Number(year);
+      const currentYear = new Date().getFullYear();
+      if (!Number.isInteger(parsed) || parsed < 1900 || parsed > currentYear) {
+        nextErrors.yearEstablished = `Enter a year between 1900 and ${currentYear}.`;
+      }
+    }
+    return nextErrors;
+  }
+
+  function validateStep1() {
+    const nextErrors = {};
+    if (!form.name.trim()) nextErrors.name = "Please enter your business name.";
+    if (!form.category) nextErrors.category = "Please select a business category.";
+    if (!form.email.trim()) nextErrors.email = "Please enter your business email.";
+    if (!form.phone.trim()) nextErrors.phone = "Please enter your business phone number.";
+    if (!form.address.trim()) nextErrors.address = "Please enter your business address.";
+    if (!form.city.trim()) nextErrors.city = "Please enter your city.";
+    if (!form.country) nextErrors.country = "Please select your country.";
+    if (!form.timezone) nextErrors.timezone = "Please select your time zone.";
+    return nextErrors;
+  }
+
+  const STEP1_FIELDS = [
+    "name",
+    "category",
+    "email",
+    "phone",
+    "website",
+    "address",
+    "city",
+    "country",
+    "timezone",
+  ];
+
+  async function finishOnboarding() {
+    setSaving(true);
+    setError("");
     try {
       const response = await fetch("/api/onboarding", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          mode: "check",
-          step,
+          mode: "save",
+          step: 2,
           business: form,
-          fields: [field],
+          complete: true,
         }),
       });
-      const data = await response.json().catch(() => ({}));
-      const message = data.errors?.[field];
-      setErrors((prev) => ({ ...prev, [field]: message }));
-      setOkFields((prev) => ({ ...prev, [field]: !message }));
-    } catch {
-      setErrors((prev) => ({ ...prev, [field]: "Connection error. Try again." }));
-    }
-  }
-  function validateStep2() {
-    if (!form.category) return "Please select a business category.";
-    if (!form.businessType) return "Please select a business type.";
-    if (!form.employees) return "Please select number of employees.";
-    if (!form.branches) return "Please select number of branches.";
-    if (!(form.services || []).length) return "Please add at least one primary service.";
-    if (!(form.workingDays || []).length) return "Please select at least one working day.";
-    if (!form.openTime || !form.closeTime) return "Please set your business hours.";
-    return "";
-  }
 
-  function validateStep1() {
-    if (!form.name.trim()) return "Please enter your business name.";
-    if (!form.category) return "Please select a business category.";
-    if (!form.email.trim()) return "Please enter your business email.";
-    if (!form.phone.trim()) return "Please enter your business phone number.";
-    if (!form.address.trim()) return "Please enter your business address.";
-    if (!form.city.trim()) return "Please enter your city.";
-    if (!form.country) return "Please select your country.";
-    if (!form.timezone) return "Please select your time zone.";
-    return "";
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.ok) {
+        const fieldErrors = data.errors || {};
+        setErrors(fieldErrors);
+        if (STEP1_FIELDS.some((field) => fieldErrors[field])) {
+          setStep(1);
+        }
+        setError(
+          Object.keys(fieldErrors).length > 0
+            ? ""
+            : data.error || "Something went wrong. Please try again."
+        );
+        return;
+      }
+
+      router.replace("/dashboard");
+      router.refresh();
+    } catch {
+      setError("Network error. Please try again.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function onSubmit(event) {
@@ -127,65 +190,31 @@ export default function OnboardingForm({ defaults }) {
     setNotice("");
 
     if (step === 1) {
-      const message = validateStep1();
-      if (message) {
-        setError(message);
+      const nextErrors = validateStep1();
+      if (Object.keys(nextErrors).length > 0) {
+        setErrors(nextErrors);
+        setError("");
         return;
       }
+      setErrors({});
       setError("");
       setStep(2);
       return;
     }
 
     if (step === 2) {
-      const message = validateStep2();
-      if (message) {
-        setError(message);
+      const step1Errors = validateStep1();
+      const step2Errors = validateStep2();
+      const nextErrors = { ...step1Errors, ...step2Errors };
+      if (Object.keys(nextErrors).length > 0) {
+        setErrors(nextErrors);
+        setError("");
+        if (Object.keys(step1Errors).length > 0) setStep(1);
         return;
       }
+      setErrors({});
       setError("");
-      setStep(3);
-      return;
-    }
-
-    if (step === 3) {
-      const digits = String(form.whatsappNumber || "").replace(/\D/g, "");
-      if (!digits) {
-        setErrors((prev) => ({ ...prev, whatsappNumber: "WhatsApp number is required." }));
-        return;
-      }
-      if (digits.length < 10) {
-        setErrors((prev) => ({ ...prev, whatsappNumber: "Enter a valid WhatsApp number." }));
-        return;
-      }
-
-      setSaving(true);
-      try {
-        const response = await fetch("/api/onboarding", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            mode: "save",
-            step: 3,
-            business: { ...form, whatsappNumber: digits },
-            complete: true,
-          }),
-        });
-
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok || !data.ok) {
-          setErrors(data.errors || {});
-          setError(data.error || "Please fix the highlighted fields.");
-          return;
-        }
-
-        router.replace("/dashboard");
-        router.refresh();
-      } catch {
-        setError("Network error. Please try again.");
-      } finally {
-        setSaving(false);
-      }
+      await finishOnboarding();
       return;
     }
   }
@@ -193,6 +222,8 @@ export default function OnboardingForm({ defaults }) {
   function saveAndExit() {
     setNotice("Save & Exit will work after we connect the save API (next step).");
   }
+
+  const flowStep = Math.min(step, 2);
 
   /* ---------- (c) Design ---------- */
   return (
@@ -215,11 +246,13 @@ export default function OnboardingForm({ defaults }) {
               🛡️ Secure Setup
             </span>
             <div className="w-32 sm:w-56">
-              <p className="mb-1 text-xs font-semibold text-slate-700">Step {step} of 3</p>
+              <p className="mb-1 text-xs font-semibold text-slate-700">
+                Step {flowStep} of 2
+              </p>
               <div className="h-1.5 w-full rounded-full bg-slate-200">
                 <div
                   className="h-1.5 rounded-full bg-emerald-600 transition-all duration-300"
-                  style={{ width: `${(step / 3) * 100}%` }}
+                  style={{ width: `${(flowStep / 2) * 100}%` }}
                 />
               </div>
             </div>
@@ -234,6 +267,7 @@ export default function OnboardingForm({ defaults }) {
           step={step}
           onSelect={(nextStep) => {
             setError("");
+            setErrors({});
             setStep(nextStep);
           }}
         />
@@ -253,8 +287,6 @@ export default function OnboardingForm({ defaults }) {
           </div>
 
           <form onSubmit={onSubmit} className="mt-8" noValidate>
-            <ErrorAlert>{error}</ErrorAlert>
-
             {notice ? (
               <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-700">
                 {notice}
@@ -265,10 +297,10 @@ export default function OnboardingForm({ defaults }) {
             {step === 1 ? (
               <div className="mt-5 grid gap-5 sm:grid-cols-2">
                 <div className="sm:col-span-2">
-                  <Field id="name" label="Business Name" icon="🏪">
+                  <Field id="name" label="Business Name" icon="🏪" error={errors.name}>
                     <input
                       id="name"
-                      className={`${inputClass} pr-10`}
+                      className={`${fieldInputClass(Boolean(errors.name))} pr-10`}
                       value={form.name}
                       onChange={(event) => update("name", event.target.value)}
                       placeholder="e.g. City Dental Clinic"
@@ -276,10 +308,10 @@ export default function OnboardingForm({ defaults }) {
                   </Field>
                 </div>
 
-                <Field id="category" label="Business Category">
+                <Field id="category" label="Business Category" error={errors.category}>
                   <select
                     id="category"
-                    className={inputClass}
+                    className={fieldInputClass(Boolean(errors.category))}
                     value={form.category}
                     onChange={(event) => update("category", event.target.value)}
                   >
@@ -292,25 +324,29 @@ export default function OnboardingForm({ defaults }) {
                   </select>
                 </Field>
 
-                <Field id="email" label="Business Email" icon="✉️">
+                <Field id="email" label="Business Email" icon="✉️" error={errors.email}>
                   <input
                     id="email"
                     type="email"
-                    className={`${inputClass} pr-10`}
+                    className={`${fieldInputClass(Boolean(errors.email))} pr-10`}
                     value={form.email}
                     onChange={(event) => update("email", event.target.value)}
                     placeholder="business@example.com"
                   />
                 </Field>
 
-                <Field id="phone" label="Business Phone">
+                <Field id="phone" label="Business Phone" error={errors.phone}>
                   <div className="flex">
                     <span className="flex items-center rounded-l-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-600">
                       🇵🇰 +92
                     </span>
                     <input
                       id="phone"
-                      className="w-full rounded-r-xl border border-l-0 border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+                      className={`w-full rounded-r-xl border border-l-0 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:ring-2 ${
+                        errors.phone
+                          ? "border-red-400 focus:border-red-500 focus:ring-red-100"
+                          : "border-slate-200 focus:border-emerald-500 focus:ring-emerald-100"
+                      }`}
                       value={form.phone}
                       onChange={(event) => update("phone", event.target.value)}
                       placeholder="301 2345678"
@@ -319,10 +355,10 @@ export default function OnboardingForm({ defaults }) {
                   </div>
                 </Field>
 
-                <Field id="website" label="Business Website" required={false}>
+                <Field id="website" label="Business Website" required={false} error={errors.website}>
                   <input
                     id="website"
-                    className={inputClass}
+                    className={fieldInputClass(Boolean(errors.website))}
                     value={form.website}
                     onChange={(event) => update("website", event.target.value)}
                     placeholder="www.yourbusiness.com"
@@ -330,10 +366,10 @@ export default function OnboardingForm({ defaults }) {
                 </Field>
 
                 <div className="sm:col-span-2">
-                  <Field id="address" label="Business Address" icon="📍">
+                  <Field id="address" label="Business Address" icon="📍" error={errors.address}>
                     <input
                       id="address"
-                      className={`${inputClass} pr-10`}
+                      className={`${fieldInputClass(Boolean(errors.address))} pr-10`}
                       value={form.address}
                       onChange={(event) => update("address", event.target.value)}
                       placeholder="Enter your complete business address"
@@ -341,20 +377,20 @@ export default function OnboardingForm({ defaults }) {
                   </Field>
                 </div>
 
-                <Field id="city" label="City">
+                <Field id="city" label="City" error={errors.city}>
                   <input
                     id="city"
-                    className={inputClass}
+                    className={fieldInputClass(Boolean(errors.city))}
                     value={form.city}
                     onChange={(event) => update("city", event.target.value)}
                     placeholder="Enter city"
                   />
                 </Field>
 
-                <Field id="country" label="Country">
+                <Field id="country" label="Country" error={errors.country}>
                   <select
                     id="country"
-                    className={inputClass}
+                    className={fieldInputClass(Boolean(errors.country))}
                     value={form.country}
                     onChange={(event) => update("country", event.target.value)}
                   >
@@ -367,10 +403,10 @@ export default function OnboardingForm({ defaults }) {
                 </Field>
 
                 <div className="sm:col-span-2">
-                  <Field id="timezone" label="Time Zone">
+                  <Field id="timezone" label="Time Zone" error={errors.timezone}>
                     <select
                       id="timezone"
-                      className={inputClass}
+                      className={fieldInputClass(Boolean(errors.timezone))}
                       value={form.timezone}
                       onChange={(event) => update("timezone", event.target.value)}
                     >
@@ -385,19 +421,35 @@ export default function OnboardingForm({ defaults }) {
               </div>
             ) : null}
 
-            {step === 2 ? <BusinessSetup form={form} update={update} /> : null}
+            {step === 2 ? (
+              <BusinessSetup form={form} update={update} errors={errors} />
+            ) : null}
 
             {step === 3 ? (
-              <WhatsAppIntegration
-                form={form}
-                update={update}
-                errors={errors}
-                okFields={okFields}
-                onCheck={checkField}
-              />
+              <div className="mt-6 rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-6 py-10 text-center">
+                <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-2xl">
+                  💬
+                </span>
+                <span className="mt-4 inline-flex rounded-full bg-slate-200 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
+                  Coming soon
+                </span>
+                <h3 className="mt-3 text-lg font-semibold text-slate-900">
+                  WhatsApp Integration
+                </h3>
+                <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-slate-600">
+                  WhatsApp connection is coming soon. Finish your business setup
+                  to access your dashboard now.
+                </p>
+              </div>
             ) : null}
 
             {/* 4. FOOTER BUTTONS */}
+            {error ? (
+              <div className="mt-6">
+                <ErrorAlert>{error}</ErrorAlert>
+              </div>
+            ) : null}
+
             <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-6">
               <button
                 type="button"
@@ -417,13 +469,15 @@ export default function OnboardingForm({ defaults }) {
                 </button>
               ) : null}
 
-              <button
-                type="submit"
-                disabled={saving}
-                className="rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-60"
-              >
-                {saving ? "Saving..." : step === 3 ? "Finish" : "Continue →"}
-              </button>
+              {step < 3 ? (
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-60"
+                >
+                  {saving ? "Saving..." : step === 2 ? "Finish" : "Continue →"}
+                </button>
+              ) : null}
             </div>
 
             <p className="mt-4 text-center text-xs text-slate-500">

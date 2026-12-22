@@ -1,0 +1,58 @@
+import mongoose from "mongoose";
+
+const ConversationSchema = new mongoose.Schema(
+  {
+    businessId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+      index: true,
+    },
+
+    customerName: { type: String, default: "", trim: true },
+    customerPhone: { type: String, required: true, trim: true },
+    customerEmail: { type: String, default: "", trim: true },
+
+    stage: { type: String, default: "New Lead" },
+    status: { type: String, enum: ["open", "resolved"], default: "open" },
+    // Display/legacy: assignee ka naam
+    assignedTo: { type: String, default: "" },
+    // Real assignment: employee/admin User ka ObjectId
+    assignedToId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+      index: true,
+    },
+    createdBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
+
+    // Lead details — inquiry/service aur lead kahan se aaya
+    service: { type: String, default: "", trim: true },
+    source: { type: String, default: "Manual", trim: true },
+
+    unreadCount: { type: Number, default: 0, min: 0 },
+    lastMessage: { type: String, default: "" },
+    lastMessageAt: { type: Date, default: null },
+    lastMessageDirection: {
+      type: String,
+      enum: ["in", "out", ""],
+      default: "",
+    },
+
+    notes: { type: String, default: "" },
+    reminderAt: { type: Date, default: null },
+    reminderText: { type: String, default: "" },
+
+    tags: { type: [String], default: [] },
+  },
+  { timestamps: true }
+);
+
+ConversationSchema.index({ businessId: 1, lastMessageAt: -1 });
+
+export default mongoose.models.Conversation ||
+  mongoose.model("Conversation", ConversationSchema);

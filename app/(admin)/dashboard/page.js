@@ -1,60 +1,73 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getSession } from "@/app/lib/auth";
-import { connectDB } from "@/app/lib/db";
-import User from "@/app/models/User";
-import LogoutButton from "./LogoutButton";
+import { getActor } from "@/app/lib/access";
+import Conversation from "@/app/models/Conversation";
 
 export const metadata = {
   title: "Dashboard — ConnectFlow",
 };
 
-const quickCards = [
-  {
-    icon: "💬",
-    title: "Shared Inbox",
-    value: "0",
-    label: "open conversations",
-  },
-  {
-    icon: "👤",
-    title: "Customers",
-    value: "0",
-    label: "saved contacts",
-  },
-  {
-    icon: "📊",
-    title: "Leads",
-    value: "0",
-    label: "in pipeline",
-  },
-];
-
-function initialsOf(name) {
-  return String(name || "")
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((word) => word[0])
-    .join("")
-    .toUpperCase();
-}
-
 export default async function DashboardPage() {
-  const session = await getSession();
-  if (!session) {
+  const actor = await getActor();
+  if (!actor) {
     redirect("/login?next=/dashboard");
   }
 
-  await connectDB();
-  const user = await User.findById(session.id).lean();
-
-  if (!user) {
-    redirect("/login");
+  // Employee ka home My Inbox hai
+  if (!actor.isAdmin) {
+    redirect("/inbox");
   }
+
+  const user = actor.user;
+
   if (!user.onboardingComplete) {
-  redirect("/onboarding");
-}
+    redirect("/onboarding");
+  }
+
+  const businessId = actor.businessId;
+
+  const [openConversations, customerPhones, pipelineLeads] = await Promise.all([
+    Conversation.countDocuments({ businessId, status: "open" }),
+    Conversation.distinct("customerPhone", { businessId }),
+    Conversation.countDocuments({
+      businessId,
+      stage: { $nin: ["Won", "Lost"] },
+    }),
+  ]);
+
+  const savedCustomers = customerPhones.filter(
+    (phone) => String(phone || "").trim().length > 0
+  ).length;
+
+  const quickCards = [
+    {
+      icon: "💬",
+      title: "Shared Inbox",
+      value: String(openConversations),
+      label: "open conversations",
+    },
+    {
+      icon: "👤",
+      title: "Customers",
+      value: String(savedCustomers),
+      label: "saved contacts",
+    },
+    {
+      icon: "📊",
+      title: "Leads",
+      value: String(pipelineLeads),
+      label: "in pipeline",
+    },
+  ];
+
+  const whatsappNumber = user.business?.whatsappNumber
+    ? `+92 ${user.business.whatsappNumber}`
+    : "";
+  const whatsappConnected = Boolean(user.business?.whatsappConnected);
+  const whatsappConfigured = Boolean(
+    process.env.WHATSAPP_TOKEN &&
+      (process.env.WHATSAPP_PHONE_NUMBER_ID ||
+        user.business?.whatsappPhoneNumberId)
+  );
 
   const firstName = user.name.split(" ")[0];
   const joined = new Date(user.createdAt).toLocaleDateString("en-GB", {
@@ -64,39 +77,8 @@ export default async function DashboardPage() {
   });
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      {/* Top bar */}
-      <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3.5">
-          <Link href="/" className="flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-xs font-bold text-white">
-              CF
-            </span>
-            <span className="text-base font-bold tracking-tight text-slate-900">
-              ConnectFlow
-            </span>
-          </Link>
-
-          <div className="flex items-center gap-3">
-            <div className="hidden items-center gap-2.5 sm:flex">
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-100 text-xs font-bold text-emerald-700">
-                {initialsOf(user.name)}
-              </span>
-              <span className="leading-tight">
-                <span className="block text-sm font-semibold text-slate-900">
-                  {user.name}
-                </span>
-                <span className="block text-xs text-slate-500">
-                  {user.email}
-                </span>
-              </span>
-            </div>
-            <LogoutButton />
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-6xl px-5 py-10">
+    <div className="mx-auto max-w-6xl px-5 py-8">
+      <main>
         {/* Greeting */}
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -124,9 +106,6 @@ export default async function DashboardPage() {
               <div className="flex items-center justify-between">
                 <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-50 text-base">
                   {card.icon}
-                </span>
-                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                  Soon
                 </span>
               </div>
               <p className="mt-4 text-2xl font-bold text-slate-900">
@@ -175,14 +154,27 @@ export default async function DashboardPage() {
 
           {/* Next step */}
           <section className="rounded-2xl border border-slate-200 bg-slate-900 p-6 text-white">
-            <h2 className="text-base font-semibold">Next step</h2>
+            <h2 className="text-base font-semibold">WhatsApp</h2>
             <p className="mt-2 text-sm leading-relaxed text-slate-300">
-              Connect your WhatsApp Business number to start receiving messages
-              in your shared inbox.
+              {whatsappConnected
+                ? `WhatsApp${
+                    whatsappNumber ? ` (${whatsappNumber})` : ""
+                  } is connected. New customer messages will appear in your shared inbox.`
+                : "WhatsApp integration is coming soon. Once available, you'll be able to connect your business number and receive messages here."}
             </p>
-            <span className="mt-5 inline-flex rounded-lg bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-300">
-              WhatsApp API setup — coming soon
-            </span>
+            {whatsappConnected && whatsappConfigured ? (
+              <span className="mt-5 inline-flex rounded-lg bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-300">
+                WhatsApp API connected
+              </span>
+            ) : whatsappConnected ? (
+              <span className="mt-5 inline-flex rounded-lg bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-300">
+                Meta keys pending in .env.local
+              </span>
+            ) : (
+              <span className="mt-5 inline-flex rounded-lg bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-300">
+                Coming soon
+              </span>
+            )}
           </section>
         </div>
       </main>

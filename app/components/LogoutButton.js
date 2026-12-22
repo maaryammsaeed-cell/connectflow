@@ -22,9 +22,10 @@ export default function LogoutButton() {
       type="button"
       onClick={logout}
       disabled={loading}
-      className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-60"
+      title="Log out"
+      className="rounded-lg border border-white/15 px-2.5 py-1.5 text-[11px] font-semibold text-white/80 transition hover:bg-white/10 hover:text-white disabled:opacity-60"
     >
-      {loading ? "Signing out..." : "Log out"}
+      {loading ? "..." : "Log out"}
     </button>
   );
 }

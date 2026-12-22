@@ -3,7 +3,7 @@ import "./globals.css";
 export const metadata = {
   title: "ConnectFlow — WhatsApp CRM for Small Businesses",
   description:
-    "Apne WhatsApp customers, leads aur follow-ups ek hi dashboard se manage karein.",
+   "Manage your WhatsApp customers, leads, and follow-ups from one dashboard."
 };
 
 export default function RootLayout({ children }) {

@@ -23,7 +23,7 @@ function getTransporter() {
 
 export async function sendMail({ to, subject, html, text }) {
   if (!process.env.SMTP_HOST || !process.env.SMTP_USER) {
-    throw new Error("SMTP settings missing hain. .env.local check karein.");
+    throw new Error("SMTP_HOST or SMTP_USER is missing. Check your .env.local file.");
   }
 
   const info = await getTransporter().sendMail({

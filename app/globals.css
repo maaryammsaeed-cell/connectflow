@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+@theme {
+  --color-admin-sidebar: #0a3a2a;
+  --color-admin-sidebar-hover: #0e4a36;
+  --color-admin-sidebar-active: #0f6b4c;
+  --color-admin-sidebar-muted: #a9c3b8;
+}
+
 html {
   scroll-behavior: smooth;
 }

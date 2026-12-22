@@ -26,6 +26,13 @@ export async function POST(request) {
     return jsonError("Incorrect email or password.", 401);
   }
 
+  if (user.active === false) {
+    return jsonError(
+      "Your account has been deactivated. Please contact support for assistance.",
+      403
+    );
+  }
+
   if (!user.emailVerified) {
     try {
       await issueOtp(user);
@@ -48,6 +55,13 @@ export async function POST(request) {
 
   // Email verified hai, ab session bana kar login complete karo
   await createSession(user);
+
+  // Employee ka home My Inbox hai; admin ka dashboard (ya requested page)
+  if (user.role === "employee") {
+    const target = next && next !== "/dashboard" ? next : "/inbox";
+    return jsonOk({ email, next: target });
+  }
+
   const target = user.onboardingComplete ? next : "/onboarding";
   return jsonOk({ email, next: target });
 }
