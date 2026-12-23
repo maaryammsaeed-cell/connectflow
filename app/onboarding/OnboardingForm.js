@@ -10,6 +10,7 @@ import {
 } from "@/app/components/ui";
 import BusinessSetup from "./BusinessSetup";
 import OnboardingSidebar from "./OnboardingSidebar";
+import WhatsAppIntegration from "./WhatsAppIntegration";
 
 /* ---------- (a) Lists ---------- */
 const HEADINGS = {
@@ -22,8 +23,8 @@ const HEADINGS = {
     sub: "Tell us more about your business so we can customize your experience.",
   },
   3: {
-    title: "WhatsApp Integration",
-    sub: "This integration is coming soon.",
+    title: "Connect your WhatsApp",
+    sub: "Connect your WhatsApp Business number to start messaging",
   },
 };
 
@@ -73,6 +74,7 @@ export default function OnboardingForm({ defaults }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [errors, setErrors] = useState({});
+  const [okFields, setOkFields] = useState({});
   const [saving, setSaving] = useState(false);
   const router = useRouter();
 
@@ -86,6 +88,28 @@ export default function OnboardingForm({ defaults }) {
       }
       return next;
     });
+    setOkFields((prev) => ({ ...prev, [field]: false }));
+  }
+
+  async function checkField(field) {
+    try {
+      const response = await fetch("/api/onboarding", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "check",
+          step,
+          business: form,
+          fields: [field],
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      const message = data.errors?.[field];
+      setErrors((prev) => ({ ...prev, [field]: message }));
+      setOkFields((prev) => ({ ...prev, [field]: !message }));
+    } catch {
+      setErrors((prev) => ({ ...prev, [field]: "Connection error. Try again." }));
+    }
   }
 
   function validateStep2() {
@@ -146,17 +170,32 @@ export default function OnboardingForm({ defaults }) {
     "timezone",
   ];
 
+  const STEP2_FIELDS = [
+    "category",
+    "businessType",
+    "employees",
+    "branches",
+    "services",
+    "workingDays",
+    "businessHours",
+    "description",
+    "yearEstablished",
+    "otherServices",
+    "currency",
+  ];
+
   async function finishOnboarding() {
     setSaving(true);
     setError("");
     try {
+      const digits = String(form.whatsappNumber || "").replace(/\D/g, "");
       const response = await fetch("/api/onboarding", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           mode: "save",
-          step: 2,
-          business: form,
+          step: 3,
+          business: { ...form, whatsappNumber: digits },
           complete: true,
         }),
       });
@@ -167,6 +206,8 @@ export default function OnboardingForm({ defaults }) {
         setErrors(fieldErrors);
         if (STEP1_FIELDS.some((field) => fieldErrors[field])) {
           setStep(1);
+        } else if (STEP2_FIELDS.some((field) => fieldErrors[field])) {
+          setStep(2);
         }
         setError(
           Object.keys(fieldErrors).length > 0
@@ -214,6 +255,25 @@ export default function OnboardingForm({ defaults }) {
       }
       setErrors({});
       setError("");
+      setStep(3);
+      return;
+    }
+
+    if (step === 3) {
+      const nextErrors = {};
+      const digits = String(form.whatsappNumber || "").replace(/\D/g, "");
+      if (!digits) {
+        nextErrors.whatsappNumber = "WhatsApp number is required.";
+      } else if (digits.length < 10) {
+        nextErrors.whatsappNumber = "Enter a valid WhatsApp number.";
+      }
+      if (Object.keys(nextErrors).length > 0) {
+        setErrors(nextErrors);
+        setError("");
+        return;
+      }
+      setErrors({});
+      setError("");
       await finishOnboarding();
       return;
     }
@@ -223,7 +283,7 @@ export default function OnboardingForm({ defaults }) {
     setNotice("Save & Exit will work after we connect the save API (next step).");
   }
 
-  const flowStep = Math.min(step, 2);
+  const flowStep = step;
 
   /* ---------- (c) Design ---------- */
   return (
@@ -247,12 +307,12 @@ export default function OnboardingForm({ defaults }) {
             </span>
             <div className="w-32 sm:w-56">
               <p className="mb-1 text-xs font-semibold text-slate-700">
-                Step {flowStep} of 2
+                Step {flowStep} of 3
               </p>
               <div className="h-1.5 w-full rounded-full bg-slate-200">
                 <div
                   className="h-1.5 rounded-full bg-emerald-600 transition-all duration-300"
-                  style={{ width: `${(flowStep / 2) * 100}%` }}
+                  style={{ width: `${(flowStep / 3) * 100}%` }}
                 />
               </div>
             </div>
@@ -426,21 +486,13 @@ export default function OnboardingForm({ defaults }) {
             ) : null}
 
             {step === 3 ? (
-              <div className="mt-6 rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-6 py-10 text-center">
-                <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-2xl">
-                  💬
-                </span>
-                <span className="mt-4 inline-flex rounded-full bg-slate-200 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
-                  Coming soon
-                </span>
-                <h3 className="mt-3 text-lg font-semibold text-slate-900">
-                  WhatsApp Integration
-                </h3>
-                <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-slate-600">
-                  WhatsApp connection is coming soon. Finish your business setup
-                  to access your dashboard now.
-                </p>
-              </div>
+              <WhatsAppIntegration
+                form={form}
+                update={update}
+                errors={errors}
+                okFields={okFields}
+                onCheck={checkField}
+              />
             ) : null}
 
             {/* 4. FOOTER BUTTONS */}
@@ -469,15 +521,13 @@ export default function OnboardingForm({ defaults }) {
                 </button>
               ) : null}
 
-              {step < 3 ? (
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-60"
-                >
-                  {saving ? "Saving..." : step === 2 ? "Finish" : "Continue →"}
-                </button>
-              ) : null}
+              <button
+                type="submit"
+                disabled={saving}
+                className="rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-60"
+              >
+                {saving ? "Saving..." : step === 3 ? "Finish" : "Continue →"}
+              </button>
             </div>
 
             <p className="mt-4 text-center text-xs text-slate-500">

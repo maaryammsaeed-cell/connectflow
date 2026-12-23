@@ -1,25 +1,94 @@
 import { redirect } from "next/navigation";
 import { getActor } from "@/app/lib/access";
-import ComingSoon from "@/app/components/ComingSoon";
+import SettingsView from "./SettingsView";
 
 export const metadata = {
   title: "Settings — ConnectFlow",
 };
 
-const ICON =
-  "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15H2.9a2 2 0 1 1 0-4H3a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 5.2V5a2 2 0 1 1 4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 12h.1a2 2 0 1 1 0 4H21z";
+function formatDate(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
 
 export default async function SettingsPage() {
   const actor = await getActor();
   if (!actor) redirect("/login?next=/settings");
 
+  // Admin jab tak onboarding complete na kare, settings edit na kar sake
+  if (actor.isAdmin && !actor.user.onboardingComplete) {
+    redirect("/onboarding");
+  }
+
+  const admin = actor.admin;
+  const business = admin.business || {};
+  const user = actor.user;
+
+  const initialBusiness = {
+    name: business.name || "",
+    category: business.category || "",
+    email: business.email || "",
+    phone: business.phone || "",
+    website: business.website || "",
+    address: business.address || "",
+    city: business.city || "",
+    country: business.country || "Pakistan",
+    timezone: business.timezone || "Asia/Karachi",
+    description: business.description || "",
+    businessType: business.businessType || "",
+    employees: business.employees || "",
+    branches: business.branches || "",
+    yearEstablished: business.yearEstablished || "",
+    currency: business.currency || "PKR - Pakistani Rupee",
+    services: Array.isArray(business.services) ? business.services : [],
+    otherServices: Array.isArray(business.otherServices)
+      ? business.otherServices
+      : [],
+    workingDays: Array.isArray(business.workingDays)
+      ? business.workingDays
+      : ["Mon", "Tue", "Wed", "Thu", "Fri"],
+    openTime: business.openTime || "09:00",
+    closeTime: business.closeTime || "18:00",
+  };
+
+  const initialWhatsapp = {
+    number: business.whatsappNumber || "",
+    connected: Boolean(business.whatsappConnected),
+    connectedAt: business.whatsappConnectedAt
+      ? new Date(business.whatsappConnectedAt).toISOString()
+      : null,
+  };
+
+  const workspace = {
+    name: business.name || "Your business",
+    id: String(admin._id).slice(-8).toUpperCase(),
+    ownerName: admin.name,
+    ownerEmail: admin.email,
+    onboardingLabel: formatDate(admin.onboardingCompletedAt),
+    whatsappConnected: initialWhatsapp.connected,
+    whatsappNumber: initialWhatsapp.number,
+  };
+
+  const account = {
+    name: user.name,
+    email: user.email,
+    roleLabel: actor.isAdmin ? "Owner / Admin" : "Employee",
+    joinedLabel: formatDate(user.createdAt) || "—",
+  };
+
   return (
-    <ComingSoon
-      title="Settings"
-      description="Account and business settings are coming soon. You can view your profile and availability status in My Profile."
-      iconPath={ICON}
-      homeHref={actor.isAdmin ? "/dashboard" : "/inbox"}
-      homeLabel={actor.isAdmin ? "Back to dashboard" : "Back to My Inbox"}
+    <SettingsView
+      initialBusiness={initialBusiness}
+      initialWhatsapp={initialWhatsapp}
+      workspace={workspace}
+      account={account}
+      canManage={actor.isAdmin}
     />
   );
 }

@@ -56,7 +56,7 @@ export default function WhatsAppIntegration({
           <p className="mt-1 text-xs font-medium text-emerald-600">✓ Looks good</p>
         ) : (
           <p className="mt-1.5 text-xs text-slate-400">
-            Enter your WhatsApp Business number without the country code. For
+            Enter your WhatsApp number without the country code, e.g. 3001234567
           </p>
         )}
       </div>

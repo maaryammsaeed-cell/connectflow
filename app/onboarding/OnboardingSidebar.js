@@ -1,12 +1,11 @@
 const STEPS = [
   { n: 1, title: "Business Information", text: "Tell us about your business" },
   { n: 2, title: "Business Setup", text: "Setup your business details" },
-  { n: 3, title: "WhatsApp Integration", text: "Coming soon" },
+  { n: 3, title: "WhatsApp Integration", text: "Connect your WhatsApp" },
 ];
 
 export default function OnboardingSidebar({ step, onSelect }) {
-  const flowStep = Math.min(step, 2);
-  const percent = Math.round((flowStep / 2) * 100);
+  const percent = Math.round((step / 3) * 100);
 
   return (
     <aside className="hidden lg:fixed lg:left-0 lg:top-[65px] lg:z-20 lg:block lg:h-[calc(100vh-65px)] lg:w-[280px] lg:overflow-y-auto lg:border-r lg:border-slate-200 lg:bg-white lg:px-4 lg:py-6">
@@ -22,7 +21,7 @@ export default function OnboardingSidebar({ step, onSelect }) {
             style={{ width: `${percent}%` }}
           />
         </div>
-        <p className="mt-2 text-xs text-slate-500">{flowStep} of 2 steps completed</p>
+        <p className="mt-2 text-xs text-slate-500">{step} of 3 steps completed</p>
       </div>
 
       <ol className="space-y-1">
