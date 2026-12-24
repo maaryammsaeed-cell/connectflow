@@ -301,6 +301,7 @@ export default function InboxView({
         <InboxContactPanel
           conversation={selected.conversation}
           ownerName={ownerName}
+          canDelete={isAdmin}
         />
       ) : null}
 

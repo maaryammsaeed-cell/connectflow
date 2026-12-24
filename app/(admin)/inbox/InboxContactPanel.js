@@ -38,7 +38,11 @@ function updatedLabel(value) {
   });
 }
 
-export default function InboxContactPanel({ conversation, ownerName }) {
+export default function InboxContactPanel({
+  conversation,
+  ownerName,
+  canDelete = false,
+}) {
   const router = useRouter();
 
   const [stage, setStage] = useState(conversation.stage || "New Lead");
@@ -111,6 +115,29 @@ export default function InboxContactPanel({ conversation, ownerName }) {
       { status: conversation.status === "resolved" ? "open" : "resolved" },
       "status"
     );
+  }
+
+  async function handleDelete() {
+    const confirmed = window.confirm(
+      "Delete this conversation and all its messages? This cannot be undone."
+    );
+    if (!confirmed) return;
+
+    setSaving("delete");
+    setError("");
+
+    try {
+      const res = await fetch(`/api/inbox/${conversation._id}`, {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Unable to delete.");
+      router.push("/inbox");
+      router.refresh();
+    } catch (err) {
+      setError(err.message);
+      setSaving("");
+    }
   }
 
   const resolved = conversation.status === "resolved";
@@ -284,6 +311,22 @@ export default function InboxContactPanel({ conversation, ownerName }) {
           {saving === "reminder" ? "Saving..." : "Create reminder"}
         </button>
       </div>
+
+      {canDelete ? (
+        <div className="border-t border-slate-100 p-5">
+          <button
+            type="button"
+            onClick={handleDelete}
+            disabled={saving === "delete"}
+            className="w-full rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 disabled:opacity-60"
+          >
+            {saving === "delete" ? "Deleting..." : "Delete conversation"}
+          </button>
+          <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
+            Removes this chat and all its messages from the inbox.
+          </p>
+        </div>
+      ) : null}
     </aside>
   );
 }

@@ -6,6 +6,7 @@ import {
 } from "@/app/lib/access";
 import { jsonError, jsonOk, readJson } from "@/app/lib/api";
 import Conversation from "@/app/models/Conversation";
+import Message from "@/app/models/Message";
 import { INBOX_STAGES } from "@/app/lib/inbox";
 
 export const runtime = "nodejs";
@@ -92,4 +93,31 @@ export async function PATCH(request, { params }) {
   return jsonOk({
     conversation: { _id: String(conversation._id), ...update },
   });
+}
+
+// Delete a conversation and its messages (admin only)
+export async function DELETE(request, { params }) {
+  const actor = await getActor();
+  if (!actor) return jsonError("Not authenticated.", 401);
+  if (!actor.isAdmin) {
+    return jsonError("Only an admin can delete a conversation.", 403);
+  }
+
+  const { id } = await params;
+  if (!mongoose.isValidObjectId(id)) {
+    return jsonError("Invalid conversation id.", 400);
+  }
+
+  const conversation = await Conversation.findOne({
+    _id: id,
+    businessId: actor.businessId,
+  });
+  if (!conversation) return jsonError("Conversation not found.", 404);
+
+  await Promise.all([
+    Message.deleteMany({ conversationId: conversation._id }),
+    Conversation.deleteOne({ _id: conversation._id }),
+  ]);
+
+  return jsonOk({ deleted: true });
 }

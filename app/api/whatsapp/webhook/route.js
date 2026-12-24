@@ -1,6 +1,7 @@
 import { connectDB } from "@/app/lib/db";
 import Conversation from "@/app/models/Conversation";
 import Message from "@/app/models/Message";
+import WebhookLog from "@/app/models/WebhookLog";
 import {
   phoneVariants,
   resolveBusinessForPhoneNumberId,
@@ -51,6 +52,11 @@ export async function POST(request) {
     const signature = request.headers.get("x-hub-signature-256") || "";
     if (!verifyWebhookSignature(rawBody, signature, appSecret)) {
       console.warn("[whatsapp-webhook] Invalid signature");
+      await recordWebhookLog({
+        outcome: "invalid_signature",
+        error: "Invalid signature",
+        rawBody: truncate(rawBody, 8000),
+      });
       return new Response("Invalid signature", { status: 401 });
     }
   } else {
@@ -63,21 +69,70 @@ export async function POST(request) {
   try {
     payload = JSON.parse(rawBody);
   } catch {
+    await recordWebhookLog({
+      outcome: "bad_json",
+      error: "Request body is not valid JSON",
+      rawBody: truncate(rawBody, 8000),
+    });
     return new Response("Bad request", { status: 400 });
   }
 
   try {
-    await processPayload(payload);
+    const summary = await processPayload(payload);
+
+    await recordWebhookLog({
+      outcome: "processed",
+      phoneNumberId: summary.phoneNumberIds[0] || "",
+      businessId: summary.businessId || null,
+      messagesSeen: summary.messagesSeen,
+      messagesSaved: summary.messagesSaved,
+      duplicates: summary.duplicates,
+      statusesSeen: summary.statusesSeen,
+      statusesUpdated: summary.statusesUpdated,
+      unmatchedPhoneNumberIds: summary.unmatchedPhoneNumberIds,
+      detail: JSON.stringify(summary),
+    });
   } catch (error) {
     console.error("[whatsapp-webhook] failed to process:", error);
+    await recordWebhookLog({
+      outcome: "processing_error",
+      error: error?.message || String(error),
+      rawBody: truncate(rawBody, 8000),
+    });
     return new Response("Processing error", { status: 500 });
   }
 
   return Response.json({ received: true });
 }
 
+function truncate(value, max = 4000) {
+  const text = String(value || "");
+  return text.length > max ? `${text.slice(0, max)}…` : text;
+}
+
+// Logging kabhi webhook ko fail na kare
+async function recordWebhookLog(data) {
+  try {
+    await connectDB();
+    await WebhookLog.create(data);
+  } catch (error) {
+    console.error("[whatsapp-webhook] could not save log:", error?.message);
+  }
+}
+
 async function processPayload(payload) {
   const entries = Array.isArray(payload?.entry) ? payload.entry : [];
+  const summary = {
+    entries: entries.length,
+    phoneNumberIds: [],
+    businessId: null,
+    messagesSeen: 0,
+    messagesSaved: 0,
+    duplicates: 0,
+    statusesSeen: 0,
+    statusesUpdated: 0,
+    unmatchedPhoneNumberIds: [],
+  };
 
   // DB connection pehle karein taake business lookup fail na ho
   await connectDB();
@@ -103,12 +158,25 @@ async function processPayload(payload) {
         continue;
       }
 
+      if (!summary.phoneNumberIds.includes(phoneNumberId)) {
+        summary.phoneNumberIds.push(phoneNumberId);
+      }
+      summary.messagesSeen += messages.length;
+      summary.statusesSeen += statuses.length;
+
       const business = await resolveBusinessForPhoneNumberId(phoneNumberId);
       if (!business) {
         console.warn(
           `[whatsapp-webhook] no business matched phone_number_id ${phoneNumberId}`
         );
+        if (!summary.unmatchedPhoneNumberIds.includes(phoneNumberId)) {
+          summary.unmatchedPhoneNumberIds.push(phoneNumberId);
+        }
         continue;
+      }
+
+      if (!summary.businessId) {
+        summary.businessId = business._id;
       }
 
       if (messages.length > 0) {
@@ -123,15 +191,24 @@ async function processPayload(payload) {
         }
 
         for (const message of messages) {
-          await saveIncomingMessage(business._id, message, contactNames);
+          const result = await saveIncomingMessage(
+            business._id,
+            message,
+            contactNames
+          );
+          if (result === "saved") summary.messagesSaved += 1;
+          else if (result === "duplicate") summary.duplicates += 1;
         }
       }
 
       for (const status of statuses) {
-        await updateMessageStatus(business._id, status);
+        const updated = await updateMessageStatus(business._id, status);
+        if (updated) summary.statusesUpdated += 1;
       }
     }
   }
+
+  return summary;
 }
 
 function extractMessageText(message) {
@@ -161,7 +238,7 @@ function extractMessageText(message) {
 async function saveIncomingMessage(businessId, message, contactNames) {
   if (!message?.from) {
     console.warn("[whatsapp-webhook] skipped message: missing message.from");
-    return;
+    return "skipped";
   }
 
   const waMessageId = message.id ? String(message.id) : "";
@@ -169,14 +246,14 @@ async function saveIncomingMessage(businessId, message, contactNames) {
     const alreadySaved = await Message.exists({ businessId, waMessageId });
     if (alreadySaved) {
       console.log("[whatsapp-webhook] duplicate skipped:", waMessageId);
-      return;
+      return "duplicate";
     }
   }
 
   const from = toWhatsAppNumber(message.from);
   if (!from) {
     console.warn("[whatsapp-webhook] invalid phone number:", message.from);
-    return;
+    return "skipped";
   }
 
   const rawText = extractMessageText(message).trim();
@@ -220,13 +297,15 @@ async function saveIncomingMessage(businessId, message, contactNames) {
   });
 
   console.log("[whatsapp-webhook] saved message:", created._id.toString());
+  return "saved";
 }
 
 async function updateMessageStatus(businessId, status) {
-  if (!status?.id || !STATUS_VALUES.includes(status.status)) return;
+  if (!status?.id || !STATUS_VALUES.includes(status.status)) return false;
 
-  await Message.updateOne(
+  const result = await Message.updateOne(
     { businessId, waMessageId: String(status.id) },
     { $set: { status: status.status } }
   );
+  return result.matchedCount > 0;
 }

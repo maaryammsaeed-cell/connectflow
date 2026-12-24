@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { getActor } from "@/app/lib/access";
+import WebhookLog from "@/app/models/WebhookLog";
 import SettingsView from "./SettingsView";
 
 export const metadata = {
@@ -82,12 +84,55 @@ export default async function SettingsPage() {
     joinedLabel: formatDate(user.createdAt) || "—",
   };
 
+  // WhatsApp diagnostics (sirf admin ke liye) — env values kabhi expose nahi hotin
+  let webhookLogs = [];
+  let webhookUrl = "/api/whatsapp/webhook";
+  try {
+    const hostHeader = (await headers()).get("host");
+    if (hostHeader) {
+      const proto = hostHeader.startsWith("localhost") ? "http" : "https";
+      webhookUrl = `${proto}://${hostHeader}/api/whatsapp/webhook`;
+    }
+    webhookLogs = await WebhookLog.find({})
+      .sort({ createdAt: -1 })
+      .limit(8)
+      .lean();
+  } catch {
+    webhookLogs = [];
+  }
+
+  const diagnostics = {
+    webhookUrl,
+    tokenSet: Boolean(process.env.WHATSAPP_TOKEN),
+    phoneNumberIdSet: Boolean(process.env.WHATSAPP_PHONE_NUMBER_ID),
+    appSecretSet: Boolean(process.env.WHATSAPP_APP_SECRET),
+    verifyTokenSet: Boolean(process.env.WHATSAPP_VERIFY_TOKEN),
+    logs: JSON.parse(
+      JSON.stringify(
+        webhookLogs.map((log) => ({
+          id: String(log._id),
+          outcome: log.outcome,
+          phoneNumberId: log.phoneNumberId || "",
+          messagesSeen: log.messagesSeen || 0,
+          messagesSaved: log.messagesSaved || 0,
+          duplicates: log.duplicates || 0,
+          statusesSeen: log.statusesSeen || 0,
+          statusesUpdated: log.statusesUpdated || 0,
+          unmatchedPhoneNumberIds: log.unmatchedPhoneNumberIds || [],
+          error: log.error || "",
+          createdAt: log.createdAt,
+        }))
+      )
+    ),
+  };
+
   return (
     <SettingsView
       initialBusiness={initialBusiness}
       initialWhatsapp={initialWhatsapp}
       workspace={workspace}
       account={account}
+      diagnostics={diagnostics}
       canManage={actor.isAdmin}
     />
   );

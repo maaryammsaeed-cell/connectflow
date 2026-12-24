@@ -210,6 +210,67 @@ function formatDateTime(value) {
   });
 }
 
+function describeWebhookLog(log) {
+  if (log.outcome === "invalid_signature") {
+    return {
+      label: "Invalid signature",
+      tone: "bg-rose-50 text-rose-700 ring-rose-200",
+      detail: "Meta ki request ka signature match nahi hua — APP_SECRET check karo.",
+    };
+  }
+  if (log.outcome === "bad_json") {
+    return {
+      label: "Bad request",
+      tone: "bg-rose-50 text-rose-700 ring-rose-200",
+      detail: "Request body JSON nahi thi.",
+    };
+  }
+  if (log.outcome === "processing_error") {
+    return {
+      label: "Processing error",
+      tone: "bg-rose-50 text-rose-700 ring-rose-200",
+      detail: log.error || "Webhook process karte waqt error aaya.",
+    };
+  }
+  if ((log.unmatchedPhoneNumberIds || []).length > 0) {
+    return {
+      label: "No business matched",
+      tone: "bg-amber-50 text-amber-700 ring-amber-200",
+      detail: `Phone number ID ${log.unmatchedPhoneNumberIds.join(
+        ", "
+      )} kisi business se match nahi hua. WHATSAPP_PHONE_NUMBER_ID check karo.`,
+    };
+  }
+  if (log.messagesSaved > 0) {
+    return {
+      label: `${log.messagesSaved} message${
+        log.messagesSaved > 1 ? "s" : ""
+      } saved`,
+      tone: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+      detail: "Customer ka message inbox mein save ho gaya.",
+    };
+  }
+  if (log.duplicates > 0) {
+    return {
+      label: "Duplicate ignored",
+      tone: "bg-slate-100 text-slate-600 ring-slate-200",
+      detail: "Ye message pehle se save tha (Meta retry).",
+    };
+  }
+  if (log.statusesSeen > 0) {
+    return {
+      label: "Delivery status update",
+      tone: "bg-slate-100 text-slate-600 ring-slate-200",
+      detail: "Sirf message ka sent/delivered/read status aaya tha.",
+    };
+  }
+  return {
+    label: "Event received",
+    tone: "bg-slate-100 text-slate-600 ring-slate-200",
+    detail: "Webhook aaya lekin koi naya message nahi tha.",
+  };
+}
+
 function Field({
   id,
   label,
@@ -298,6 +359,7 @@ export default function SettingsView({
   initialWhatsapp,
   workspace,
   account,
+  diagnostics,
   canManage,
 }) {
   const router = useRouter();
@@ -321,6 +383,12 @@ export default function SettingsView({
           label: "WhatsApp Integration",
           icon: "whatsapp",
           hint: "Business number",
+        },
+        {
+          id: "system",
+          label: "System Status",
+          icon: "shield",
+          hint: "WhatsApp diagnostics",
         },
         {
           id: "account",
@@ -1399,6 +1467,107 @@ export default function SettingsView({
                     customer conversations.
                   </p>
                 </section>
+              </div>
+            ) : null}
+
+            {tab === "system" && canManage && diagnostics ? (
+              <div className="space-y-5">
+                <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                  <SectionHeader
+                    icon="shield"
+                    title="WhatsApp system status"
+                    description="Server configuration aur Meta se aane wale latest webhook events."
+                  />
+
+                  <div className="grid gap-3 px-5 py-6 sm:grid-cols-2 sm:px-6">
+                    {[
+                      ["WhatsApp access token", diagnostics.tokenSet],
+                      ["Phone number ID", diagnostics.phoneNumberIdSet],
+                      ["App secret", diagnostics.appSecretSet],
+                      ["Webhook verify token", diagnostics.verifyTokenSet],
+                    ].map(([label, ok]) => (
+                      <div
+                        key={label}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-3 text-sm"
+                      >
+                        <span className="text-slate-600">{label}</span>
+                        <span
+                          className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
+                            ok ? "text-emerald-700" : "text-rose-600"
+                          }`}
+                        >
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              ok ? "bg-emerald-500" : "bg-rose-500"
+                            }`}
+                          />
+                          {ok ? "Configured" : "Missing"}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="border-t border-slate-100 px-5 py-4 sm:px-6">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                      Webhook callback URL
+                    </p>
+                    <code className="mt-1 block break-all rounded-lg bg-slate-50 px-3 py-2 font-mono text-xs text-slate-700 ring-1 ring-slate-100">
+                      {diagnostics.webhookUrl}
+                    </code>
+                  </div>
+                </section>
+
+                <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                  <SectionHeader
+                    icon="whatsapp"
+                    title="Recent webhook events"
+                    description="Pipeline check karne ke liye apne phone se test number par message bhejo aur ye page refresh karo."
+                  />
+
+                  {diagnostics.logs.length === 0 ? (
+                    <p className="px-5 py-8 text-center text-sm text-slate-400 sm:px-6">
+                      Abhi tak koi webhook event record nahi hua.
+                    </p>
+                  ) : (
+                    <ul className="divide-y divide-slate-100">
+                      {diagnostics.logs.map((log) => {
+                        const info = describeWebhookLog(log);
+                        return (
+                          <li key={log.id} className="px-5 py-4 sm:px-6">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span
+                                className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ${info.tone}`}
+                              >
+                                {info.label}
+                              </span>
+                              <span className="text-[11px] text-slate-400">
+                                {formatDateTime(log.createdAt)}
+                              </span>
+                            </div>
+                            <p className="mt-1.5 text-sm text-slate-600">
+                              {info.detail}
+                            </p>
+                            <p className="mt-1 text-[11px] text-slate-400">
+                              {log.phoneNumberId
+                                ? `Phone number ID: ${log.phoneNumberId}`
+                                : "Phone number ID: —"}
+                              {log.statusesSeen > 0
+                                ? ` · Status updates: ${log.statusesSeen}`
+                                : ""}
+                            </p>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </section>
+
+                <p className="px-1 text-xs leading-relaxed text-slate-400">
+                  Agar message bhejne ke baad bhi yahan koi naya event nahi
+                  aata, to Meta webhook deliver nahi kar raha — Meta App →
+                  WhatsApp → Configuration → Webhook check karo. Events 7 din
+                  baad automatically delete ho jate hain.
+                </p>
               </div>
             ) : null}
 
