@@ -6,42 +6,21 @@ import {
   validateStep2,
   validateStep3,
 } from "@/app/lib/onboardingRules";
-import User from "@/app/models/User";
+import { BUSINESS_PROFILE_FIELDS } from "@/app/lib/business";
+import { isWhatsAppConnected } from "@/app/lib/whatsapp";
+import { limitKey } from "@/app/lib/rateLimit";
+import { settingsSchema, validateBody } from "@/app/lib/schemas";
+import Business from "@/app/models/Business";
 
 export const runtime = "nodejs";
-
-const BUSINESS_FIELDS = [
-  "name",
-  "category",
-  "email",
-  "phone",
-  "website",
-  "address",
-  "city",
-  "country",
-  "timezone",
-  "businessType",
-  "employees",
-  "branches",
-  "yearEstablished",
-  "currency",
-  "services",
-  "otherServices",
-  "workingDays",
-  "openTime",
-  "closeTime",
-  "description",
-];
 
 const ARRAY_FIELDS = ["services", "otherServices", "workingDays"];
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-function plainBusiness(user) {
-  const raw = user.business?.toObject
-    ? user.business.toObject()
-    : user.business || {};
+function plainBusiness(business) {
+  const raw = business?.toObject ? business.toObject() : business || {};
   const result = {};
-  for (const field of BUSINESS_FIELDS) {
+  for (const field of BUSINESS_PROFILE_FIELDS) {
     const value = raw[field];
     if (ARRAY_FIELDS.includes(field)) {
       result[field] = Array.isArray(value) ? [...value] : [];
@@ -69,12 +48,24 @@ export async function PATCH(request) {
     return jsonError("Only the workspace admin can update settings.", 403);
   }
 
-  const data = await readJson(request);
-  const section = String(data.section || "");
+  const limited = limitKey("settings:update", actor.user._id, {
+    limit: 60,
+    windowMs: 60 * 1000,
+    message: "Too many requests. Please wait a moment and try again.",
+  });
+  if (limited) return limited;
 
-  const user = await User.findById(actor.user._id);
-  if (!user) return jsonError("Account not found.", 404);
-  if (!user.business) user.business = {};
+  const raw = await readJson(request);
+  const parsed = validateBody(settingsSchema, raw);
+  if (!parsed.ok) {
+    return jsonError(parsed.error, 400, { errors: parsed.errors });
+  }
+
+  const data = parsed.data;
+  const section = data.section;
+
+  const business = await Business.findById(actor.businessId);
+  if (!business) return jsonError("Business workspace not found.", 404);
 
   if (section === "whatsapp") {
     const raw = String(data.whatsappNumber ?? "").trim();
@@ -82,39 +73,27 @@ export async function PATCH(request) {
 
     if (!errors.whatsappNumber) {
       const normalized = normalizeWhatsapp(raw);
-      const taken = await User.findOne({
-        _id: { $ne: user._id },
-        "business.whatsappNumber": normalized,
+      const taken = await Business.findOne({
+        _id: { $ne: business._id },
+        whatsappNumber: normalized,
       }).lean();
 
       if (taken) {
         errors.whatsappNumber = "This WhatsApp number is already in use.";
       } else {
-        const previous = String(user.business.whatsappNumber || "");
+        const previous = String(business.whatsappNumber || "");
         const changed = previous !== normalized;
 
-        user.business.whatsappNumber = normalized;
-        if (changed) {
-          // Number change hone par purani Meta mapping reset karo
-          user.business.whatsappPhoneNumberId = "";
-          user.business.whatsappWabaId = "";
-          user.business.whatsappConnected = true;
-          user.business.whatsappConnectedAt = new Date();
-        } else if (!user.business.whatsappConnected) {
-          user.business.whatsappConnected = true;
-          user.business.whatsappConnectedAt =
-            user.business.whatsappConnectedAt || new Date();
-        }
-
-        await user.save();
+        // Sirf business profile/contact number update hota hai. Meta
+        // connection (Phone Number ID / WABA / token) alag "Connect" flow
+        // se hoti hai.
+        business.whatsappNumber = normalized;
+        await business.save();
 
         return jsonOk({
           changed,
-          whatsappNumber: user.business.whatsappNumber,
-          whatsappConnected: Boolean(user.business.whatsappConnected),
-          whatsappConnectedAt: user.business.whatsappConnectedAt
-            ? new Date(user.business.whatsappConnectedAt).toISOString()
-            : null,
+          whatsappNumber: business.whatsappNumber,
+          whatsappConnected: isWhatsAppConnected(business),
         });
       }
     }
@@ -126,10 +105,10 @@ export async function PATCH(request) {
     const incoming =
       data.business && typeof data.business === "object" ? data.business : {};
 
-    const current = plainBusiness(user);
+    const current = plainBusiness(business);
     const merged = { ...current };
 
-    for (const field of BUSINESS_FIELDS) {
+    for (const field of BUSINESS_PROFILE_FIELDS) {
       if (incoming[field] === undefined) continue;
 
       if (field === "workingDays") {
@@ -155,13 +134,12 @@ export async function PATCH(request) {
       return jsonError("Please fix the highlighted fields.", 400, { errors });
     }
 
-    for (const field of BUSINESS_FIELDS) {
-      user.business[field] = merged[field];
+    for (const field of BUSINESS_PROFILE_FIELDS) {
+      business[field] = merged[field];
     }
-    user.markModified("business");
-    await user.save();
+    await business.save();
 
-    return jsonOk({ business: plainBusiness(user) });
+    return jsonOk({ business: plainBusiness(business) });
   }
 
   return jsonError("Invalid settings section.", 400);

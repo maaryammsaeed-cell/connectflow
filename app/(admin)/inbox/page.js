@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import { getActor, conversationScope, listTeam } from "@/app/lib/access";
 import Conversation from "@/app/models/Conversation";
 import Message from "@/app/models/Message";
+import { isWhatsAppConnected } from "@/app/lib/whatsapp";
 import InboxView from "./InboxView";
 
 export const metadata = {
@@ -75,14 +76,12 @@ export default async function InboxPage({ searchParams }) {
       ].sort((a, b) => a.localeCompare(b))
     : [actor.user.name];
 
-  const admin = actor.admin;
-
   return (
     <InboxView
       conversations={plain(conversations)}
       selected={selected}
-      whatsappConnected={Boolean(admin?.business?.whatsappConnected)}
-      businessName={admin?.business?.name || "Your business"}
+      whatsappConnected={isWhatsAppConnected(actor.business)}
+      businessName={actor.business?.name || "Your business"}
       ownerName={actor.user.name}
       team={team}
       isAdmin={actor.isAdmin}

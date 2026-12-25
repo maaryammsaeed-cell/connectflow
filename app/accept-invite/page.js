@@ -2,6 +2,7 @@ import Link from "next/link";
 import AuthLayout from "@/app/components/AuthLayout";
 import AcceptInviteForm from "./AcceptInviteForm";
 import { connectDB } from "@/app/lib/db";
+import { ensureBusinessForAdmin } from "@/app/lib/business";
 import User from "@/app/models/User";
 import { hashInviteToken } from "@/app/lib/invites";
 
@@ -40,13 +41,14 @@ export default async function AcceptInvitePage({ searchParams }) {
         if (!admin || admin.active === false) {
           state = { status: "invalid" };
         } else {
+          const business = await ensureBusinessForAdmin(admin);
           state = {
             status: "valid",
             token,
             email: employee.email,
             name: employee.name || "",
             inviterName: admin.name || "Admin",
-            businessName: admin.business?.name || "ConnectFlow",
+            businessName: business?.name || "ConnectFlow",
           };
         }
       }

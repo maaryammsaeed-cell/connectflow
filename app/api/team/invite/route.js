@@ -1,6 +1,7 @@
 import { getAdminActor } from "@/app/lib/access";
 import { jsonError, jsonOk, readJson } from "@/app/lib/api";
-import { isValidEmail, normalizeEmail } from "@/app/lib/validate";
+import { limitKey } from "@/app/lib/rateLimit";
+import { inviteCreateSchema, validateBody } from "@/app/lib/schemas";
 import User from "@/app/models/User";
 import {
   baseUrlFromRequest,
@@ -18,19 +19,20 @@ export async function POST(request) {
     return jsonError("Only an admin can invite employees.", 403);
   }
 
+  const limited = limitKey("team:invite", actor.user._id, {
+    limit: 20,
+    windowMs: 60 * 60 * 1000,
+    message: "Too many invite emails. Please wait before trying again.",
+  });
+  if (limited) return limited;
+
   const admin = actor.user;
-  const data = await readJson(request);
-
-  const name =
-    typeof data.name === "string" ? data.name.trim().slice(0, 80) : "";
-  const email = normalizeEmail(data.email);
-
-  if (name.length < 2) {
-    return jsonError("Please enter the employee's full name.", 400);
+  const parsed = validateBody(inviteCreateSchema, await readJson(request));
+  if (!parsed.ok) {
+    return jsonError(parsed.error, 400, { errors: parsed.errors });
   }
-  if (!isValidEmail(email)) {
-    return jsonError("Please enter a valid email address.", 400);
-  }
+
+  const { name, email } = parsed.data;
 
   const existing = await User.findOne({ email }).lean();
 
@@ -62,6 +64,7 @@ export async function POST(request) {
     employee.invitedBy = admin._id;
     employee.invitedAt = now;
     employee.active = true;
+    employee.businessId = actor.businessId;
     await employee.save();
   } else {
     employee = await User.create({
@@ -71,6 +74,7 @@ export async function POST(request) {
       emailVerified: false,
       role: "employee",
       ownerId: admin._id,
+      businessId: actor.businessId,
       active: true,
       onboardingComplete: true,
       onboardingCompletedAt: now,
@@ -82,7 +86,7 @@ export async function POST(request) {
   }
 
   const inviteUrl = `${baseUrlFromRequest(request)}/accept-invite?token=${token}`;
-  const businessName = admin.business?.name || "ConnectFlow";
+  const businessName = actor.business?.name || "ConnectFlow";
 
   try {
     await sendInviteEmail({

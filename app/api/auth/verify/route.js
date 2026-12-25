@@ -4,20 +4,39 @@ import { createSession, otpMatches } from "@/app/lib/auth";
 import { OTP_MAX_ATTEMPTS } from "@/app/lib/otp";
 import { isValidEmail, isValidOtp, normalizeEmail } from "@/app/lib/validate";
 import { jsonError, jsonOk, readJson } from "@/app/lib/api";
-import { safeNextPath } from "@/app/lib/nav";
+import { limitIp, limitKey } from "@/app/lib/rateLimit";
+import { verifySchema, validateBody } from "@/app/lib/schemas";
 
 export const runtime = "nodejs";
 
 export async function POST(request) {
-  const body = await readJson(request);
+  const ipLimited = limitIp(request, "auth:verify:ip", {
+    limit: 60,
+    windowMs: 15 * 60 * 1000,
+    message: "Too many verification attempts. Please wait and try again.",
+  });
+  if (ipLimited) return ipLimited;
 
-  const email = normalizeEmail(body.email);
-  const code = String(body.code || "").trim();
-  const next = safeNextPath(body.next, "/dashboard");
+  const body = await readJson(request);
+  const parsed = validateBody(verifySchema, body);
+  if (!parsed.ok) {
+    return jsonError(parsed.error, 400, { errors: parsed.errors });
+  }
+
+  const email = normalizeEmail(parsed.data.email);
+  const code = String(parsed.data.code || "").trim();
+  const next = safeNextPath(parsed.data.next, "/dashboard");
 
   if (!isValidEmail(email) || !isValidOtp(code)) {
     return jsonError("Please enter the 6-digit code from your email.");
   }
+
+  const accountLimited = limitKey("auth:verify:email", email, {
+    limit: 20,
+    windowMs: 15 * 60 * 1000,
+    message: "Too many verification attempts. Please wait and try again.",
+  });
+  if (accountLimited) return accountLimited;
 
   await connectDB();
 

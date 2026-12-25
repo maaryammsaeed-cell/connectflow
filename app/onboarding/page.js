@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/app/lib/auth";
 import { connectDB } from "@/app/lib/db";
+import { ensureBusinessForAdmin } from "@/app/lib/business";
 import User from "@/app/models/User";
 import OnboardingForm from "./OnboardingForm";
 
@@ -24,30 +25,33 @@ export default async function OnboardingPage() {
     redirect("/dashboard");
   }
 
+// Admin ka business record (tenant) — purana embedded data bhi migrate ho jata hai
+  const business = await ensureBusinessForAdmin(user);
+
   const defaults = {
-    name: user.business?.name || "",
-    category: user.business?.category || "",
-    email: user.business?.email || user.email,
-    phone: user.business?.phone || "",
-    website: user.business?.website || "",
-    address: user.business?.address || "",
-    city: user.business?.city || "",
-    country: user.business?.country || "Pakistan",
-    timezone: user.business?.timezone || "Asia/Karachi",
-    businessType: user.business?.businessType || "",
-    employees: user.business?.employees || "",
-    branches: user.business?.branches || "",
-    yearEstablished: user.business?.yearEstablished || "",
-    currency: user.business?.currency || "PKR - Pakistani Rupee",
-    services: user.business?.services || [],
-    otherServices: user.business?.otherServices || [],
-    workingDays: user.business?.workingDays?.length
-      ? user.business.workingDays
+    name: business?.name || "",
+    category: business?.category || "",
+    email: business?.email || user.email,
+    phone: business?.phone || "",
+    website: business?.website || "",
+    address: business?.address || "",
+    city: business?.city || "",
+    country: business?.country || "Pakistan",
+    timezone: business?.timezone || "Asia/Karachi",
+    businessType: business?.businessType || "",
+    employees: business?.employees || "",
+    branches: business?.branches || "",
+    yearEstablished: business?.yearEstablished || "",
+    currency: business?.currency || "PKR - Pakistani Rupee",
+    services: business?.services || [],
+    otherServices: business?.otherServices || [],
+    workingDays: business?.workingDays?.length
+      ? business.workingDays
       : ["Mon", "Tue", "Wed", "Thu", "Fri"],
-    openTime: user.business?.openTime || "09:00",
-    closeTime: user.business?.closeTime || "18:00",
-    description: user.business?.description || "",
-    whatsappNumber: user.business?.whatsappNumber || "",
+    openTime: business?.openTime || "09:00",
+    closeTime: business?.closeTime || "18:00",
+    description: business?.description || "",
+    whatsappNumber: business?.whatsappNumber || "",
   };
 
   return <OnboardingForm defaults={defaults} />;

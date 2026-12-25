@@ -1,22 +1,43 @@
 import { connectDB } from "@/app/lib/db";
 import User from "@/app/models/User";
+import Business from "@/app/models/Business";
 import { getSession } from "@/app/lib/auth";
 import { jsonError, jsonOk, readJson } from "@/app/lib/api";
 import { normalizeWhatsapp, validateStep } from "@/app/lib/onboardingRules";
+import {
+  BUSINESS_PROFILE_FIELDS,
+  ensureBusinessForAdmin,
+} from "@/app/lib/business";
+import { limitKey } from "@/app/lib/rateLimit";
+import { onboardingSchema, validateBody } from "@/app/lib/schemas";
 
 export const runtime = "nodejs";
+
+// Onboarding se business profile fields hi update ho sakte hain
+const ONBOARDING_FIELDS = [...BUSINESS_PROFILE_FIELDS, "whatsappNumber"];
 
 export async function POST(request) {
   const session = await getSession();
   if (!session) return jsonError("Please log in again.", 401);
 
-  const body = await readJson(request);
-  const mode = body.mode === "check" ? "check" : "save";
-  const step = Math.min(Math.max(Number(body.step) || 1, 1), 3);
-  const business = body.business || {};
+  const limited = limitKey("onboarding:save", String(session.id), {
+    limit: 120,
+    windowMs: 60 * 1000,
+    message: "Too many requests. Please wait a moment and try again.",
+  });
+  if (limited) return limited;
+
+  const raw = await readJson(request);
+  const parsed = validateBody(onboardingSchema, raw);
+  if (!parsed.ok) {
+    return jsonError(parsed.error, 400, { errors: parsed.errors });
+  }
+
+  const { step, business, fields, complete } = parsed.data;
+  const mode = parsed.data.mode === "check" ? "check" : "save";
 
   // Final save par business information aur business setup dono validate karo
-  let errors = body.complete
+  let errors = complete
     ? {
         ...validateStep(1, business),
         ...validateStep(2, business),
@@ -25,9 +46,9 @@ export async function POST(request) {
     : validateStep(step, business);
 
   // Live check: sirf wahi fields return karo jo client ne maange hain
-  if (Array.isArray(body.fields)) {
+  if (Array.isArray(fields)) {
     const only = {};
-    for (const field of body.fields) {
+    for (const field of fields) {
       if (errors[field]) only[field] = errors[field];
     }
     errors = only;
@@ -35,12 +56,23 @@ export async function POST(request) {
 
   await connectDB();
 
+  const user = await User.findById(session.id);
+  if (!user) return jsonError("Account not found.", 404);
+  if (user.role === "employee") {
+    return jsonError("Only a business owner can complete onboarding.", 403);
+  }
+
+  const businessRecord = await ensureBusinessForAdmin(user);
+  if (!businessRecord) {
+    return jsonError("Business workspace not found. Please try again.", 500);
+  }
+
   if (!errors.whatsappNumber && business.whatsappNumber) {
     const number = normalizeWhatsapp(business.whatsappNumber);
     if (number) {
-      const taken = await User.findOne({
-        "business.whatsappNumber": number,
-        _id: { $ne: session.id },
+      const taken = await Business.findOne({
+        whatsappNumber: number,
+        _id: { $ne: businessRecord._id },
       }).lean();
       if (taken) errors.whatsappNumber = "This WhatsApp number is already in use.";
     }
@@ -52,25 +84,32 @@ export async function POST(request) {
 
   if (mode === "check") return jsonOk({ valid: true });
 
-  const user = await User.findById(session.id);
-  if (!user) return jsonError("Account not found.", 404);
-
-  const existingBusiness = user.business?.toObject?.() || {};
-  user.business = { ...existingBusiness, ...business };
-  if (business.whatsappNumber !== undefined) {
-    user.business.whatsappNumber = normalizeWhatsapp(business.whatsappNumber);
+  const businessDoc = await Business.findById(businessRecord._id);
+  if (!businessDoc) {
+    return jsonError("Business workspace not found. Please try again.", 500);
   }
+
+  for (const field of ONBOARDING_FIELDS) {
+    if (business[field] !== undefined) {
+      businessDoc[field] = business[field];
+    }
+  }
+  if (business.whatsappNumber !== undefined) {
+    businessDoc.whatsappNumber = normalizeWhatsapp(business.whatsappNumber);
+  }
+
   user.onboardingStep = step;
 
-  if (body.complete) {
-    if (step === 3 && user.business.whatsappNumber) {
-      user.business.whatsappConnected = true;
-      user.business.whatsappConnectedAt = new Date();
-    }
+  if (complete) {
+    // NOTE: WhatsApp connection yahan se nahi hoti. Number sirf business
+    // profile/contact detail hai — Meta connect Settings → WhatsApp
+    // Integration se verify hota hai.
     user.onboardingComplete = true;
     user.onboardingCompletedAt = new Date();
   }
 
+  await businessDoc.save();
   await user.save();
+
   return jsonOk({ onboardingComplete: user.onboardingComplete });
 }

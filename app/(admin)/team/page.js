@@ -83,7 +83,7 @@ export default async function TeamPage() {
   return (
     <TeamView
       members={members}
-      businessName={admin.business?.name || "Your business"}
+      businessName={actor.business?.name || "Your business"}
     />
   );
 }

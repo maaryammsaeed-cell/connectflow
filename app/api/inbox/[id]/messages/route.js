@@ -1,7 +1,14 @@
 import mongoose from "mongoose";
 import { getActor, conversationScope } from "@/app/lib/access";
 import { jsonError, jsonOk, readJson } from "@/app/lib/api";
-import { sendWhatsAppText, toWhatsAppNumber } from "@/app/lib/whatsapp";
+import { decryptSecret } from "@/app/lib/secrets";
+import {
+  isWhatsAppConnected,
+  sendWhatsAppText,
+  toWhatsAppNumber,
+} from "@/app/lib/whatsapp";
+import { limitKey } from "@/app/lib/rateLimit";
+import { messageSendSchema, validateBody } from "@/app/lib/schemas";
 import Conversation from "@/app/models/Conversation";
 import Message from "@/app/models/Message";
 
@@ -12,15 +19,27 @@ export async function POST(request, { params }) {
   const actor = await getActor();
   if (!actor) return jsonError("Not authenticated.", 401);
 
+  const limited = limitKey(
+    "inbox:send",
+    `${actor.businessId}:${actor.user._id}`,
+    {
+      limit: 30,
+      windowMs: 60 * 1000,
+      message:
+        "You are sending messages too quickly. Please wait a moment and try again.",
+    }
+  );
+  if (limited) return limited;
+
   const { id } = await params;
   if (!mongoose.isValidObjectId(id)) {
     return jsonError("Invalid conversation id.", 400);
   }
 
-  const business = actor.admin;
-  if (!business?.business?.whatsappConnected) {
+  const business = actor.business;
+  if (!isWhatsAppConnected(business)) {
     return jsonError(
-      "WhatsApp is not connected. Please connect WhatsApp first.",
+      "WhatsApp is not connected. Connect it in Settings → WhatsApp Integration first.",
       409
     );
   }
@@ -31,22 +50,28 @@ export async function POST(request, { params }) {
   });
   if (!conversation) return jsonError("Conversation not found.", 404);
 
-  const data = await readJson(request);
-  const body = typeof data.body === "string" ? data.body.trim() : "";
-
-  if (!body) return jsonError("Message cannot be empty.", 400);
-  if (body.length > 4000) {
-    return jsonError("Message is too long (max 4000 characters).", 400);
+  const parsed = validateBody(messageSendSchema, await readJson(request));
+  if (!parsed.ok) {
+    return jsonError(parsed.error, 400, { errors: parsed.errors });
   }
 
-  const token = process.env.WHATSAPP_TOKEN;
-  const phoneNumberId =
-    business.business?.whatsappPhoneNumberId ||
-    process.env.WHATSAPP_PHONE_NUMBER_ID;
+  const body = parsed.data.body;
+
+  // Per-business token decrypt karke use karo (env token fallback nahi)
+  let token;
+  try {
+    token = decryptSecret(business.whatsappTokenEnc);
+  } catch {
+    return jsonError(
+      "Stored WhatsApp token could not be read. Reconnect WhatsApp in Settings.",
+      500
+    );
+  }
+  const phoneNumberId = business.whatsappPhoneNumberId;
 
   if (!token || !phoneNumberId) {
     return jsonError(
-      "WhatsApp API is not configured on the server. Add WHATSAPP_TOKEN and WHATSAPP_PHONE_NUMBER_ID to .env.local and restart the server.",
+      "WhatsApp is not fully configured. Reconnect it in Settings → WhatsApp Integration.",
       503
     );
   }

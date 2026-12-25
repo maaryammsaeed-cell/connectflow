@@ -2,35 +2,27 @@ import { connectDB } from "@/app/lib/db";
 import User from "@/app/models/User";
 import { hashPassword } from "@/app/lib/auth";
 import { issueOtp } from "@/app/lib/otp";
-import {
-  MIN_PASSWORD_LENGTH,
-  isValidEmail,
-  normalizeEmail,
-} from "@/app/lib/validate";
 import { jsonError, jsonOk, readJson } from "@/app/lib/api";
+import { limitIp } from "@/app/lib/rateLimit";
+import { signupSchema, validateBody } from "@/app/lib/schemas";
 
 export const runtime = "nodejs";
 
 export async function POST(request) {
+  const limited = limitIp(request, "auth:signup", {
+    limit: 10,
+    windowMs: 60 * 60 * 1000,
+    message: "Too many signup attempts. Please try again later.",
+  });
+  if (limited) return limited;
+
   const body = await readJson(request);
+  const parsed = validateBody(signupSchema, body);
+  if (!parsed.ok) {
+    return jsonError(parsed.error, 400, { errors: parsed.errors });
+  }
 
-  const name = String(body.name || "").trim();
-  const email = normalizeEmail(body.email);
-  const password = String(body.password || "");
-  const confirmPassword = String(body.confirmPassword || "");
-
-  if (name.length < 2) {
-    return jsonError("Please enter your full name.");
-  }
-  if (!isValidEmail(email)) {
-    return jsonError("Please enter a valid email address.");
-  }
-  if (password.length < MIN_PASSWORD_LENGTH) {
-    return jsonError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
-  }
-  if (password !== confirmPassword) {
-    return jsonError("Passwords do not match.");
-  }
+  const { name, email, password } = parsed.data;
 
   await connectDB();
 

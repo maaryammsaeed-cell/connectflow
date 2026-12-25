@@ -9,11 +9,10 @@ export default async function AdminLayout({ children }) {
   let counts = {};
 
   if (actor) {
-    const admin = actor.admin;
     user = {
       name: actor.user.name,
       email: actor.user.email,
-      businessName: admin?.business?.name || "",
+      businessName: actor.business?.name || "",
       role: actor.isAdmin ? "admin" : "employee",
       availability: actor.user.availability || "Available",
     };

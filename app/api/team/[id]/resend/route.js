@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { getAdminActor } from "@/app/lib/access";
 import { jsonError, jsonOk } from "@/app/lib/api";
+import { limitKey } from "@/app/lib/rateLimit";
 import User from "@/app/models/User";
 import {
   baseUrlFromRequest,
@@ -24,6 +25,13 @@ export async function POST(request, { params }) {
   }
 
   const admin = actor.user;
+  const limited = limitKey("team:invite", admin._id, {
+    limit: 20,
+    windowMs: 60 * 60 * 1000,
+    message: "Too many invite emails. Please wait before trying again.",
+  });
+  if (limited) return limited;
+
   const employee = await User.findOne({
     _id: id,
     ownerId: admin._id,
@@ -46,7 +54,7 @@ export async function POST(request, { params }) {
   await employee.save();
 
   const inviteUrl = `${baseUrlFromRequest(request)}/accept-invite?token=${token}`;
-  const businessName = admin.business?.name || "ConnectFlow";
+  const businessName = actor.business?.name || "ConnectFlow";
 
   try {
     await sendInviteEmail({

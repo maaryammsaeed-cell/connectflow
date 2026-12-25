@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { getActor } from "@/app/lib/access";
 import WebhookLog from "@/app/models/WebhookLog";
+import { publicWhatsAppStatus } from "@/app/lib/whatsapp";
 import SettingsView from "./SettingsView";
 
 export const metadata = {
@@ -28,8 +29,8 @@ export default async function SettingsPage() {
     redirect("/onboarding");
   }
 
-  const admin = actor.admin;
-  const business = admin.business || {};
+  const admin = actor.owner;
+  const business = actor.business || {};
   const user = actor.user;
 
   const initialBusiness = {
@@ -59,17 +60,11 @@ export default async function SettingsPage() {
     closeTime: business.closeTime || "18:00",
   };
 
-  const initialWhatsapp = {
-    number: business.whatsappNumber || "",
-    connected: Boolean(business.whatsappConnected),
-    connectedAt: business.whatsappConnectedAt
-      ? new Date(business.whatsappConnectedAt).toISOString()
-      : null,
-  };
+  const initialWhatsapp = publicWhatsAppStatus(business);
 
   const workspace = {
     name: business.name || "Your business",
-    id: String(admin._id).slice(-8).toUpperCase(),
+    id: String(business._id || "").slice(-8).toUpperCase(),
     ownerName: admin.name,
     ownerEmail: admin.email,
     onboardingLabel: formatDate(admin.onboardingCompletedAt),
@@ -93,7 +88,8 @@ export default async function SettingsPage() {
       const proto = hostHeader.startsWith("localhost") ? "http" : "https";
       webhookUrl = `${proto}://${hostHeader}/api/whatsapp/webhook`;
     }
-    webhookLogs = await WebhookLog.find({})
+    // Sirf is business ke webhook logs — doosre tenants ke events nahi
+    webhookLogs = await WebhookLog.find({ businessId: actor.businessId })
       .sort({ createdAt: -1 })
       .limit(8)
       .lean();
@@ -103,8 +99,10 @@ export default async function SettingsPage() {
 
   const diagnostics = {
     webhookUrl,
-    tokenSet: Boolean(process.env.WHATSAPP_TOKEN),
-    phoneNumberIdSet: Boolean(process.env.WHATSAPP_PHONE_NUMBER_ID),
+    // Per-business credentials hi count hote hain — global env token/ID
+    // kisi business ko connected nahi dikhate.
+    tokenSet: Boolean(business.whatsappTokenEnc),
+    phoneNumberIdSet: Boolean(business.whatsappPhoneNumberId),
     appSecretSet: Boolean(process.env.WHATSAPP_APP_SECRET),
     verifyTokenSet: Boolean(process.env.WHATSAPP_VERIFY_TOKEN),
     logs: JSON.parse(

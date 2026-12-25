@@ -8,6 +8,8 @@ import { jsonError, jsonOk, readJson } from "@/app/lib/api";
 import Conversation from "@/app/models/Conversation";
 import Message from "@/app/models/Message";
 import { INBOX_STAGES } from "@/app/lib/inbox";
+import { limitKey } from "@/app/lib/rateLimit";
+import { inboxPatchSchema, validateBody } from "@/app/lib/schemas";
 
 export const runtime = "nodejs";
 
@@ -15,6 +17,17 @@ export const runtime = "nodejs";
 export async function PATCH(request, { params }) {
   const actor = await getActor();
   if (!actor) return jsonError("Not authenticated.", 401);
+
+  const limited = limitKey(
+    "inbox:update",
+    `${actor.businessId}:${actor.user._id}`,
+    {
+      limit: 120,
+      windowMs: 60 * 1000,
+      message: "Too many requests. Please wait a moment and try again.",
+    }
+  );
+  if (limited) return limited;
 
   const { id } = await params;
   if (!mongoose.isValidObjectId(id)) {
@@ -28,7 +41,12 @@ export async function PATCH(request, { params }) {
   });
   if (!conversation) return jsonError("Conversation not found.", 404);
 
-  const data = await readJson(request);
+  const parsed = validateBody(inboxPatchSchema, await readJson(request));
+  if (!parsed.ok) {
+    return jsonError(parsed.error, 400, { errors: parsed.errors });
+  }
+
+  const data = parsed.data;
   const update = {};
 
   if ("stage" in data) {
@@ -102,6 +120,13 @@ export async function DELETE(request, { params }) {
   if (!actor.isAdmin) {
     return jsonError("Only an admin can delete a conversation.", 403);
   }
+
+  const limited = limitKey("inbox:delete", actor.user._id, {
+    limit: 30,
+    windowMs: 60 * 1000,
+    message: "Too many requests. Please wait a moment and try again.",
+  });
+  if (limited) return limited;
 
   const { id } = await params;
   if (!mongoose.isValidObjectId(id)) {

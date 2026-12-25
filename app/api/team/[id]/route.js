@@ -1,6 +1,8 @@
 import mongoose from "mongoose";
 import { getAdminActor } from "@/app/lib/access";
 import { jsonError, jsonOk, readJson } from "@/app/lib/api";
+import { limitKey } from "@/app/lib/rateLimit";
+import { teamMemberPatchSchema, validateBody } from "@/app/lib/schemas";
 import User from "@/app/models/User";
 
 export const runtime = "nodejs";
@@ -11,6 +13,13 @@ export async function PATCH(request, { params }) {
   if (!actor) {
     return jsonError("Only an admin can manage the team.", 403);
   }
+
+  const limited = limitKey("team:manage", actor.user._id, {
+    limit: 120,
+    windowMs: 60 * 1000,
+    message: "Too many requests. Please wait a moment and try again.",
+  });
+  if (limited) return limited;
 
   const { id } = await params;
   if (!mongoose.isValidObjectId(id)) {
@@ -35,12 +44,12 @@ export async function PATCH(request, { params }) {
     );
   }
 
-  const data = await readJson(request);
-  if (typeof data.active !== "boolean") {
-    return jsonError("The active field must be true or false.", 400);
+  const parsed = validateBody(teamMemberPatchSchema, await readJson(request));
+  if (!parsed.ok) {
+    return jsonError(parsed.error, 400, { errors: parsed.errors });
   }
 
-  employee.active = data.active;
+  employee.active = parsed.data.active;
   await employee.save();
 
   return jsonOk({
@@ -59,6 +68,13 @@ export async function DELETE(request, { params }) {
   if (!actor) {
     return jsonError("Only an admin can manage the team.", 403);
   }
+
+  const limited = limitKey("team:manage", actor.user._id, {
+    limit: 120,
+    windowMs: 60 * 1000,
+    message: "Too many requests. Please wait a moment and try again.",
+  });
+  if (limited) return limited;
 
   const { id } = await params;
   if (!mongoose.isValidObjectId(id)) {

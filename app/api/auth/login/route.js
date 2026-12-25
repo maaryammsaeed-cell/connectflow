@@ -5,19 +5,40 @@ import { issueOtp } from "@/app/lib/otp";
 import { isValidEmail, normalizeEmail } from "@/app/lib/validate";
 import { jsonError, jsonOk, readJson } from "@/app/lib/api";
 import { safeNextPath } from "@/app/lib/nav";
+import { limitIp, limitKey } from "@/app/lib/rateLimit";
+import { loginSchema, validateBody } from "@/app/lib/schemas";
 
 export const runtime = "nodejs";
 
 export async function POST(request) {
-  const body = await readJson(request);
+  const ipLimited = limitIp(request, "auth:login:ip", {
+    limit: 30,
+    windowMs: 15 * 60 * 1000,
+    message: "Too many login attempts. Please wait 15 minutes and try again.",
+  });
+  if (ipLimited) return ipLimited;
 
-  const email = normalizeEmail(body.email);
-  const password = String(body.password || "");
-  const next = safeNextPath(body.next, "/dashboard");
+  const body = await readJson(request);
+  const parsed = validateBody(loginSchema, body);
+  if (!parsed.ok) {
+    return jsonError(parsed.error, 400, { errors: parsed.errors });
+  }
+
+  const email = normalizeEmail(parsed.data.email);
+  const password = parsed.data.password;
+  const next = safeNextPath(parsed.data.next, "/dashboard");
 
   if (!isValidEmail(email) || !password) {
     return jsonError("Please enter your email and password.");
   }
+
+  const accountLimited = limitKey("auth:login:email", email, {
+    limit: 10,
+    windowMs: 15 * 60 * 1000,
+    message:
+      "Too many login attempts for this account. Please wait 15 minutes and try again.",
+  });
+  if (accountLimited) return accountLimited;
 
   await connectDB();
   const user = await User.findOne({ email });

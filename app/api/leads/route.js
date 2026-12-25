@@ -3,6 +3,8 @@ import { jsonError, jsonOk, readJson } from "@/app/lib/api";
 import Conversation from "@/app/models/Conversation";
 import { INBOX_STAGES } from "@/app/lib/inbox";
 import { LEAD_SOURCES, phoneDigits } from "@/app/lib/leads";
+import { limitKey } from "@/app/lib/rateLimit";
+import { leadCreateSchema, validateBody } from "@/app/lib/schemas";
 
 export const runtime = "nodejs";
 
@@ -11,21 +13,26 @@ export async function POST(request) {
   const actor = await getActor();
   if (!actor) return jsonError("Not authenticated.", 401);
 
+  const limited = limitKey("leads:create", `${actor.businessId}:${actor.user._id}`, {
+    limit: 60,
+    windowMs: 60 * 1000,
+    message: "Too many requests. Please wait a moment and try again.",
+  });
+  if (limited) return limited;
+
   if (!actor.user.onboardingComplete) {
     return jsonError("Please complete onboarding first.", 403);
   }
 
-  const data = await readJson(request);
+  const raw = await readJson(request);
+  const parsed = validateBody(leadCreateSchema, raw);
+  if (!parsed.ok) {
+    return jsonError(parsed.error, 400, { errors: parsed.errors });
+  }
 
-  const customerName =
-    typeof data.customerName === "string"
-      ? data.customerName.trim().slice(0, 80)
-      : "";
-
-  const customerPhone =
-    typeof data.customerPhone === "string"
-      ? data.customerPhone.trim().slice(0, 30)
-      : "";
+  const data = parsed.data;
+  const customerName = data.customerName;
+  const customerPhone = data.customerPhone;
 
   if (!customerName) {
     return jsonError("Lead name is required.", 400);
@@ -39,8 +46,7 @@ export async function POST(request) {
     return jsonError("Phone number is not valid.", 400);
   }
 
-  const service =
-    typeof data.service === "string" ? data.service.trim().slice(0, 120) : "";
+  const service = data.service;
 
   const stage = INBOX_STAGES.includes(data.stage) ? data.stage : "New Lead";
 

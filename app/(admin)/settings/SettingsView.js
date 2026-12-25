@@ -238,7 +238,7 @@ function describeWebhookLog(log) {
       tone: "bg-amber-50 text-amber-700 ring-amber-200",
       detail: `Phone number ID ${log.unmatchedPhoneNumberIds.join(
         ", "
-      )} kisi business se match nahi hua. WHATSAPP_PHONE_NUMBER_ID check karo.`,
+      )} kisi connected business se match nahi hua. Settings → WhatsApp Integration se ye number dobara connect karo.`,
     };
   }
   if (log.messagesSaved > 0) {
@@ -418,6 +418,15 @@ export default function SettingsView({
   const [whatsappInput, setWhatsappInput] = useState(
     initialWhatsapp.number || ""
   );
+  const [connectForm, setConnectForm] = useState({
+    phoneNumberId: initialWhatsapp.phoneNumberId || "",
+    wabaId: initialWhatsapp.wabaId || "",
+    accessToken: "",
+  });
+  const [connectErrors, setConnectErrors] = useState({});
+  const [connectError, setConnectError] = useState("");
+  const [connecting, setConnecting] = useState(false);
+  const [disconnecting, setDisconnecting] = useState(false);
 
   useEffect(() => {
     if (!notice) return;
@@ -522,18 +531,15 @@ export default function SettingsView({
         return;
       }
 
-      const next = {
-        number: data.whatsappNumber || "",
-        connected: Boolean(data.whatsappConnected),
-        connectedAt: data.whatsappConnectedAt || null,
-      };
-      setWhatsapp(next);
-      setWhatsappInput(next.number);
+      // Sirf business contact number badla hai; Meta connection waisi hi rehti hai
+      const nextNumber = data.whatsappNumber || "";
+      setWhatsapp((prev) => ({ ...prev, number: nextNumber }));
+      setWhatsappInput(nextNumber);
       setNotice({
         tone: "ok",
         text: data.changed
-          ? "WhatsApp Business number updated."
-          : "WhatsApp Business number saved.",
+          ? "WhatsApp business contact number updated."
+          : "WhatsApp business contact number saved.",
       });
       router.refresh();
     } catch {
@@ -543,6 +549,106 @@ export default function SettingsView({
       });
     } finally {
       setSavingSection("");
+    }
+  }
+
+  function updateConnectField(field, value) {
+    setConnectForm((prev) => ({ ...prev, [field]: value }));
+    setConnectErrors((prev) => {
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+    setConnectError("");
+  }
+
+  async function connectWhatsapp(event) {
+    event.preventDefault();
+    if (connecting) return;
+
+    setConnecting(true);
+    setConnectError("");
+    setConnectErrors({});
+    setNotice(null);
+
+    try {
+      const response = await fetch("/api/whatsapp/connect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(connectForm),
+      });
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok || !data.ok) {
+        setConnectErrors(data.errors || {});
+        setConnectError(
+          data.error ||
+            "Could not connect WhatsApp. Please check the credentials and try again."
+        );
+        return;
+      }
+
+      const status = data.status || {};
+      setWhatsapp(status);
+      setConnectForm({
+        phoneNumberId: status.phoneNumberId || connectForm.phoneNumberId,
+        wabaId: status.wabaId || connectForm.wabaId,
+        accessToken: "",
+      });
+      setNotice({ tone: "ok", text: "WhatsApp connected successfully." });
+      router.refresh();
+    } catch {
+      setConnectError(
+        "Network error. Please check your connection and try again."
+      );
+    } finally {
+      setConnecting(false);
+    }
+  }
+
+  async function disconnectWhatsapp() {
+    if (disconnecting || connecting) return;
+    if (
+      !window.confirm(
+        "Disconnect WhatsApp from this workspace? You will stop receiving new messages until you reconnect."
+      )
+    ) {
+      return;
+    }
+
+    setDisconnecting(true);
+    setConnectError("");
+    setConnectErrors({});
+    setNotice(null);
+
+    try {
+      const response = await fetch("/api/whatsapp/disconnect", {
+        method: "POST",
+      });
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok || !data.ok) {
+        setConnectError(
+          data.error || "Could not disconnect WhatsApp. Please try again."
+        );
+        return;
+      }
+
+      const status = data.status || {};
+      setWhatsapp(status);
+      setConnectForm({
+        phoneNumberId: "",
+        wabaId: "",
+        accessToken: "",
+      });
+      setNotice({ tone: "ok", text: "WhatsApp disconnected." });
+      router.refresh();
+    } catch {
+      setConnectError(
+        "Network error. Please check your connection and try again."
+      );
+    } finally {
+      setDisconnecting(false);
     }
   }
 
@@ -690,9 +796,7 @@ export default function SettingsView({
                           }`}
                         >
                           {item.label}
-                          {item.id === "whatsapp" &&
-                          whatsapp.connected &&
-                          whatsapp.number ? (
+                          {item.id === "whatsapp" && whatsapp.connected ? (
                             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                           ) : null}
                         </span>
@@ -1318,9 +1422,9 @@ export default function SettingsView({
                   <SectionHeader
                     icon="whatsapp"
                     title="WhatsApp integration"
-                    description="Add or change the WhatsApp Business number customers will message."
+                    description="Connect your WhatsApp Business number through Meta Cloud API to receive and reply to customer messages."
                     badge={
-                      whatsapp.connected && whatsapp.number ? (
+                      whatsapp.connected ? (
                         <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-100">
                           <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                           Connected
@@ -1337,7 +1441,7 @@ export default function SettingsView({
                   <div className="px-5 py-6 sm:px-6">
                     <div
                       className={`flex items-start gap-3 rounded-2xl border px-4 py-4 ${
-                        whatsapp.connected && whatsapp.number
+                        whatsapp.connected
                           ? "border-emerald-200 bg-emerald-50/60"
                           : "border-slate-200 bg-slate-50"
                       }`}
@@ -1347,25 +1451,209 @@ export default function SettingsView({
                       </span>
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-semibold text-slate-900">
-                          {whatsapp.connected && whatsapp.number
-                            ? `WhatsApp connected · +92 ${whatsapp.number}`
-                            : "No WhatsApp number added yet"}
+                          {whatsapp.connected
+                            ? `WhatsApp connected${
+                                whatsapp.displayPhoneNumber
+                                  ? ` · +${whatsapp.displayPhoneNumber}`
+                                  : ""
+                              }`
+                            : "WhatsApp not connected"}
                         </p>
                         <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                          {whatsapp.connected && whatsapp.number
-                            ? `Messages sent to +92 ${whatsapp.number} appear in your Shared Inbox.${
-                                whatsapp.connectedAt
-                                  ? ` Connected on ${formatDateTime(
-                                      whatsapp.connectedAt
+                          {whatsapp.connected
+                            ? `${
+                                whatsapp.verifiedName
+                                  ? `${whatsapp.verifiedName} · `
+                                  : ""
+                              }Customer messages on this number appear in your Shared Inbox.${
+                                whatsapp.verifiedAt
+                                  ? ` Verified on ${formatDateTime(
+                                      whatsapp.verifiedAt
                                     )}.`
                                   : ""
                               }`
-                            : "Add your business WhatsApp number below so customer messages can be received in your Shared Inbox."}
+                            : "Add your Meta Cloud API credentials below. We verify them with Meta before saving."}
                         </p>
+                        {whatsapp.connected ? (
+                          <dl className="mt-3 grid gap-x-6 gap-y-1 text-[11px] text-slate-500 sm:grid-cols-2">
+                            <div className="flex gap-1.5">
+                              <dt className="font-semibold text-slate-600">
+                                Phone Number ID:
+                              </dt>
+                              <dd className="font-mono">
+                                {whatsapp.phoneNumberId}
+                              </dd>
+                            </div>
+                            <div className="flex gap-1.5">
+                              <dt className="font-semibold text-slate-600">
+                                WABA ID:
+                              </dt>
+                              <dd className="font-mono">{whatsapp.wabaId}</dd>
+                            </div>
+                            <div className="flex gap-1.5">
+                              <dt className="font-semibold text-slate-600">
+                                Access token:
+                              </dt>
+                              <dd>
+                                {whatsapp.hasStoredToken
+                                  ? "Stored securely (encrypted)"
+                                  : "—"}
+                              </dd>
+                            </div>
+                          </dl>
+                        ) : null}
                       </div>
                     </div>
 
-                    <form onSubmit={saveWhatsapp} noValidate className="mt-6">
+                    {connectError ? (
+                      <div
+                        role="alert"
+                        className="mt-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
+                      >
+                        {connectError}
+                      </div>
+                    ) : null}
+
+                    <form
+                      onSubmit={connectWhatsapp}
+                      noValidate
+                      className="mt-6"
+                    >
+                      <h3 className="text-sm font-semibold text-slate-900">
+                        {whatsapp.connected
+                          ? "Update Meta credentials"
+                          : "Connect with Meta credentials"}
+                      </h3>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                        Meta App Dashboard → WhatsApp → API Setup se ye values
+                        copy karo. Permanent System User token use karna behtar
+                        hai (temporary token 24 hours mein expire hota hai).
+                      </p>
+
+                      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                        <Field
+                          id="whatsappPhoneNumberId"
+                          label="Phone Number ID"
+                          required
+                          error={connectErrors.phoneNumberId}
+                          hint="Meta → API Setup → Phone number ID"
+                        >
+                          <input
+                            id="whatsappPhoneNumberId"
+                            type="text"
+                            inputMode="numeric"
+                            value={connectForm.phoneNumberId}
+                            onChange={(event) =>
+                              updateConnectField(
+                                "phoneNumberId",
+                                event.target.value
+                              )
+                            }
+                            className={fieldInputClass(
+                              Boolean(connectErrors.phoneNumberId)
+                            )}
+                            placeholder="e.g. 123456789012345"
+                            autoComplete="off"
+                            aria-invalid={Boolean(connectErrors.phoneNumberId)}
+                          />
+                        </Field>
+
+                        <Field
+                          id="whatsappWabaId"
+                          label="WhatsApp Business Account (WABA) ID"
+                          required
+                          error={connectErrors.wabaId}
+                          hint="Meta → API Setup → WhatsApp Business Account ID"
+                        >
+                          <input
+                            id="whatsappWabaId"
+                            type="text"
+                            inputMode="numeric"
+                            value={connectForm.wabaId}
+                            onChange={(event) =>
+                              updateConnectField("wabaId", event.target.value)
+                            }
+                            className={fieldInputClass(
+                              Boolean(connectErrors.wabaId)
+                            )}
+                            placeholder="e.g. 123456789012345"
+                            autoComplete="off"
+                            aria-invalid={Boolean(connectErrors.wabaId)}
+                          />
+                        </Field>
+                      </div>
+
+                      <div className="mt-4">
+                        <Field
+                          id="whatsappAccessToken"
+                          label="Access token"
+                          required
+                          error={connectErrors.accessToken}
+                          hint={
+                            whatsapp.connected
+                              ? "Token dobara enter karo — purana token security ke liye kabhi wapas nahi dikhaya jata."
+                              : "Permanent System User token (recommended)."
+                          }
+                        >
+                          <input
+                            id="whatsappAccessToken"
+                            type="password"
+                            value={connectForm.accessToken}
+                            onChange={(event) =>
+                              updateConnectField(
+                                "accessToken",
+                                event.target.value
+                              )
+                            }
+                            className={fieldInputClass(
+                              Boolean(connectErrors.accessToken)
+                            )}
+                            placeholder="Paste Meta access token"
+                            autoComplete="new-password"
+                            spellCheck={false}
+                            aria-invalid={Boolean(connectErrors.accessToken)}
+                          />
+                        </Field>
+                      </div>
+
+                      <div className="mt-5 flex flex-wrap items-center gap-3">
+                        <button
+                          type="submit"
+                          disabled={connecting}
+                          className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-200 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {connecting
+                            ? "Verifying with Meta..."
+                            : whatsapp.connected
+                              ? "Verify & update connection"
+                              : "Test & connect WhatsApp"}
+                        </button>
+
+                        {whatsapp.connected ? (
+                          <button
+                            type="button"
+                            onClick={disconnectWhatsapp}
+                            disabled={disconnecting || connecting}
+                            className="rounded-xl border border-rose-200 bg-white px-4 py-2.5 text-sm font-semibold text-rose-600 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {disconnecting
+                              ? "Disconnecting..."
+                              : "Disconnect"}
+                          </button>
+                        ) : null}
+                      </div>
+                    </form>
+                  </div>
+                </section>
+
+                <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                  <SectionHeader
+                    icon="account"
+                    title="WhatsApp Business contact number"
+                    description="Shown across your workspace as your business contact number."
+                  />
+                  <div className="px-5 py-6 sm:px-6">
+                    <form onSubmit={saveWhatsapp} noValidate>
                       <Field
                         id="whatsappNumber"
                         label="WhatsApp Business number"
@@ -1443,28 +1731,33 @@ export default function SettingsView({
                       <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
                         <Icon name="check" className="h-3 w-3" />
                       </span>
-                      Incoming customer messages on this number appear in the
-                      Shared Inbox.
+                      Meta App Dashboard → WhatsApp → API Setup se Phone
+                      Number ID, WhatsApp Business Account (WABA) ID aur access
+                      token copy karo.
                     </li>
                     <li className="flex items-start gap-2.5">
                       <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
                         <Icon name="check" className="h-3 w-3" />
                       </span>
-                      Your saved number is shown across the dashboard and used
-                      for your business identity.
+                      Test &amp; connect par hum Meta se verify karte hain ke
+                      number aur WABA asal mein ek hi hain, phir app ko WABA
+                      par subscribe karte hain. Token server par encrypted
+                      save hota hai.
                     </li>
                     <li className="flex items-start gap-2.5">
                       <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
                         <Icon name="check" className="h-3 w-3" />
                       </span>
-                      Changing the number keeps your existing contacts,
-                      conversations, and leads intact.
+                      Iske baad customer messages Shared Inbox mein aate
+                      hain, aur replies isi connected number se jate hain.
                     </li>
                   </ul>
                   <p className="mt-5 rounded-xl border border-slate-100 bg-slate-50 px-3.5 py-3 text-xs leading-relaxed text-slate-500">
-                    Make sure this number is registered with WhatsApp Business
-                    and connected to your Meta app before using it for live
-                    customer conversations.
+                    Webhook callback URL (System Status tab) ko Meta App →
+                    WhatsApp → Configuration mein subscribe karna zaroori hai —
+                    warna incoming messages inbox mein nahi aayenge. Business
+                    contact number badalne se Meta connection par asar nahi
+                    padta.
                   </p>
                 </section>
               </div>
@@ -1476,15 +1769,15 @@ export default function SettingsView({
                   <SectionHeader
                     icon="shield"
                     title="WhatsApp system status"
-                    description="Server configuration aur Meta se aane wale latest webhook events."
+                    description="Is business ki WhatsApp configuration aur is number par aane wale latest webhook events."
                   />
 
                   <div className="grid gap-3 px-5 py-6 sm:grid-cols-2 sm:px-6">
                     {[
-                      ["WhatsApp access token", diagnostics.tokenSet],
-                      ["Phone number ID", diagnostics.phoneNumberIdSet],
-                      ["App secret", diagnostics.appSecretSet],
-                      ["Webhook verify token", diagnostics.verifyTokenSet],
+                      ["Business access token (encrypted)", diagnostics.tokenSet],
+                      ["Business Phone Number ID", diagnostics.phoneNumberIdSet],
+                      ["Meta App secret (shared)", diagnostics.appSecretSet],
+                      ["Webhook verify token (shared)", diagnostics.verifyTokenSet],
                     ].map(([label, ok]) => (
                       <div
                         key={label}
@@ -1521,12 +1814,12 @@ export default function SettingsView({
                   <SectionHeader
                     icon="whatsapp"
                     title="Recent webhook events"
-                    description="Pipeline check karne ke liye apne phone se test number par message bhejo aur ye page refresh karo."
+                    description="Pipeline check karne ke liye apne phone se is business ke connected number par message bhejo aur ye page refresh karo."
                   />
 
                   {diagnostics.logs.length === 0 ? (
                     <p className="px-5 py-8 text-center text-sm text-slate-400 sm:px-6">
-                      Abhi tak koi webhook event record nahi hua.
+                      Is business ke liye abhi tak koi webhook event record nahi hua.
                     </p>
                   ) : (
                     <ul className="divide-y divide-slate-100">

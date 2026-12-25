@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getActor } from "@/app/lib/access";
 import Conversation from "@/app/models/Conversation";
+import { isWhatsAppConnected } from "@/app/lib/whatsapp";
 
 export const metadata = {
   title: "Dashboard — ConnectFlow",
@@ -59,15 +60,11 @@ export default async function DashboardPage() {
     },
   ];
 
-  const whatsappNumber = user.business?.whatsappNumber
-    ? `+92 ${user.business.whatsappNumber}`
+  const business = actor.business || {};
+  const whatsappNumber = business.whatsappNumber
+    ? `+92 ${business.whatsappNumber}`
     : "";
-  const whatsappConnected = Boolean(user.business?.whatsappConnected);
-  const whatsappConfigured = Boolean(
-    process.env.WHATSAPP_TOKEN &&
-      (process.env.WHATSAPP_PHONE_NUMBER_ID ||
-        user.business?.whatsappPhoneNumberId)
-  );
+  const whatsappConnected = isWhatsAppConnected(business);
 
   const firstName = user.name.split(" ")[0];
   const joined = new Date(user.createdAt).toLocaleDateString("en-GB", {
@@ -160,19 +157,15 @@ export default async function DashboardPage() {
                 ? `WhatsApp${
                     whatsappNumber ? ` (${whatsappNumber})` : ""
                   } is connected. New customer messages will appear in your shared inbox.`
-                : "WhatsApp integration is coming soon. Once available, you'll be able to connect your business number and receive messages here."}
+                : "WhatsApp is not connected yet. Go to Settings → WhatsApp Integration and connect your Meta Cloud API details to start receiving messages."}
             </p>
-            {whatsappConnected && whatsappConfigured ? (
+            {whatsappConnected ? (
               <span className="mt-5 inline-flex rounded-lg bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-300">
                 WhatsApp API connected
               </span>
-            ) : whatsappConnected ? (
-              <span className="mt-5 inline-flex rounded-lg bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-300">
-                Meta keys pending in .env.local
-              </span>
             ) : (
-              <span className="mt-5 inline-flex rounded-lg bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-300">
-                Coming soon
+              <span className="mt-5 inline-flex rounded-lg bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-300">
+                Not connected
               </span>
             )}
           </section>

@@ -18,7 +18,7 @@ const WebhookLogSchema = new mongoose.Schema(
     phoneNumberId: { type: String, default: "" },
     businessId: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
+      ref: "Business",
       default: null,
     },
     messagesSeen: { type: Number, default: 0 },

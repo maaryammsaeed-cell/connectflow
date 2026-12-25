@@ -3,16 +3,37 @@ import User from "@/app/models/User";
 import { issueOtp, resendWaitSeconds } from "@/app/lib/otp";
 import { isValidEmail, normalizeEmail } from "@/app/lib/validate";
 import { jsonError, jsonOk, readJson } from "@/app/lib/api";
+import { limitIp, limitKey } from "@/app/lib/rateLimit";
+import { resendSchema, validateBody } from "@/app/lib/schemas";
 
 export const runtime = "nodejs";
 
 export async function POST(request) {
+  const ipLimited = limitIp(request, "auth:resend:ip", {
+    limit: 10,
+    windowMs: 15 * 60 * 1000,
+    message: "Too many verification email requests. Please wait and try again.",
+  });
+  if (ipLimited) return ipLimited;
+
   const body = await readJson(request);
-  const email = normalizeEmail(body.email);
+  const parsed = validateBody(resendSchema, body);
+  if (!parsed.ok) {
+    return jsonError(parsed.error, 400, { errors: parsed.errors });
+  }
+
+  const email = normalizeEmail(parsed.data.email);
 
   if (!isValidEmail(email)) {
     return jsonError("Please enter a valid email address.");
   }
+
+  const accountLimited = limitKey("auth:resend:email", email, {
+    limit: 5,
+    windowMs: 15 * 60 * 1000,
+    message: "Too many verification email requests. Please wait and try again.",
+  });
+  if (accountLimited) return accountLimited;
 
   await connectDB();
 

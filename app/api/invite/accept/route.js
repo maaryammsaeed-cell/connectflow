@@ -1,36 +1,30 @@
 import { connectDB } from "@/app/lib/db";
 import { createSession, hashPassword } from "@/app/lib/auth";
 import { jsonError, jsonOk, readJson } from "@/app/lib/api";
-import { MIN_PASSWORD_LENGTH } from "@/app/lib/validate";
 import { hashInviteToken } from "@/app/lib/invites";
+import { ensureBusinessForAdmin } from "@/app/lib/business";
+import { limitIp } from "@/app/lib/rateLimit";
+import { inviteAcceptSchema, validateBody } from "@/app/lib/schemas";
 import User from "@/app/models/User";
 
 export const runtime = "nodejs";
 
 // Invite accept karke employee apna password set karta hai
 export async function POST(request) {
+  const limited = limitIp(request, "invite:accept", {
+    limit: 20,
+    windowMs: 15 * 60 * 1000,
+    message: "Too many attempts. Please wait and try again.",
+  });
+  if (limited) return limited;
+
   const body = await readJson(request);
+  const parsed = validateBody(inviteAcceptSchema, body);
+  if (!parsed.ok) {
+    return jsonError(parsed.error, 400, { errors: parsed.errors });
+  }
 
-  const token = typeof body.token === "string" ? body.token.trim() : "";
-  const name = typeof body.name === "string" ? body.name.trim().slice(0, 80) : "";
-  const password = String(body.password || "");
-  const confirmPassword = String(body.confirmPassword || "");
-
-  if (!token) {
-    return jsonError("This invite link is invalid.", 400);
-  }
-  if (name.length < 2) {
-    return jsonError("Please enter your full name.", 400);
-  }
-  if (password.length < MIN_PASSWORD_LENGTH) {
-    return jsonError(
-      `Password must be at least ${MIN_PASSWORD_LENGTH} characters long.`,
-      400
-    );
-  }
-  if (password !== confirmPassword) {
-    return jsonError("Passwords do not match.", 400);
-  }
+  const { token, name, password } = parsed.data;
 
   await connectDB();
 
@@ -68,6 +62,12 @@ export async function POST(request) {
     return jsonError("This business account is not active.", 400);
   }
 
+  const business = await ensureBusinessForAdmin(admin);
+  if (!business) {
+    return jsonError("This business workspace is not available.", 400);
+  }
+
+  employee.businessId = business._id;
   employee.name = name;
   employee.passwordHash = hashPassword(password);
   employee.emailVerified = true;

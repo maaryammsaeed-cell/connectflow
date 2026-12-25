@@ -19,8 +19,8 @@ export default async function ProfilePage() {
     redirect("/login?next=/profile");
   }
 
-  const { user, admin, isAdmin } = actor;
-  const businessName = admin?.business?.name || "Your business";
+  const { user, isAdmin } = actor;
+  const businessName = actor.business?.name || "Your business";
   const roleLabel = isAdmin ? "Owner / Admin" : "Employee";
 
   const joined = user.createdAt

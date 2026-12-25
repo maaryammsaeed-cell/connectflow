@@ -80,18 +80,31 @@ export async function POST(request) {
   try {
     const summary = await processPayload(payload);
 
-    await recordWebhookLog({
-      outcome: "processed",
-      phoneNumberId: summary.phoneNumberIds[0] || "",
-      businessId: summary.businessId || null,
-      messagesSeen: summary.messagesSeen,
-      messagesSaved: summary.messagesSaved,
-      duplicates: summary.duplicates,
-      statusesSeen: summary.statusesSeen,
-      statusesUpdated: summary.statusesUpdated,
-      unmatchedPhoneNumberIds: summary.unmatchedPhoneNumberIds,
-      detail: JSON.stringify(summary),
-    });
+    if (summary.results.length === 0) {
+      await recordWebhookLog({
+        outcome: "processed",
+        detail: JSON.stringify(summary),
+      });
+    } else {
+      // Har phone number/business ka apna log — settings mein sirf apne
+      // business ke events dikhte hain.
+      for (const result of summary.results) {
+        await recordWebhookLog({
+          outcome: "processed",
+          phoneNumberId: result.phoneNumberId,
+          businessId: result.businessId || null,
+          messagesSeen: result.messagesSeen,
+          messagesSaved: result.messagesSaved,
+          duplicates: result.duplicates,
+          statusesSeen: result.statusesSeen,
+          statusesUpdated: result.statusesUpdated,
+          unmatchedPhoneNumberIds: result.matched
+            ? []
+            : [result.phoneNumberId],
+          detail: JSON.stringify(result),
+        });
+      }
+    }
   } catch (error) {
     console.error("[whatsapp-webhook] failed to process:", error);
     await recordWebhookLog({
@@ -122,20 +135,26 @@ async function recordWebhookLog(data) {
 
 async function processPayload(payload) {
   const entries = Array.isArray(payload?.entry) ? payload.entry : [];
-  const summary = {
-    entries: entries.length,
-    phoneNumberIds: [],
-    businessId: null,
-    messagesSeen: 0,
-    messagesSaved: 0,
-    duplicates: 0,
-    statusesSeen: 0,
-    statusesUpdated: 0,
-    unmatchedPhoneNumberIds: [],
-  };
+  const results = new Map();
 
   // DB connection pehle karein taake business lookup fail na ho
   await connectDB();
+
+  const getResult = (phoneNumberId) => {
+    if (!results.has(phoneNumberId)) {
+      results.set(phoneNumberId, {
+        phoneNumberId,
+        businessId: null,
+        matched: false,
+        messagesSeen: 0,
+        messagesSaved: 0,
+        duplicates: 0,
+        statusesSeen: 0,
+        statusesUpdated: 0,
+      });
+    }
+    return results.get(phoneNumberId);
+  };
 
   for (const entry of entries) {
     const changes = Array.isArray(entry?.changes) ? entry.changes : [];
@@ -158,26 +177,20 @@ async function processPayload(payload) {
         continue;
       }
 
-      if (!summary.phoneNumberIds.includes(phoneNumberId)) {
-        summary.phoneNumberIds.push(phoneNumberId);
-      }
-      summary.messagesSeen += messages.length;
-      summary.statusesSeen += statuses.length;
+      const result = getResult(phoneNumberId);
+      result.messagesSeen += messages.length;
+      result.statusesSeen += statuses.length;
 
       const business = await resolveBusinessForPhoneNumberId(phoneNumberId);
       if (!business) {
         console.warn(
           `[whatsapp-webhook] no business matched phone_number_id ${phoneNumberId}`
         );
-        if (!summary.unmatchedPhoneNumberIds.includes(phoneNumberId)) {
-          summary.unmatchedPhoneNumberIds.push(phoneNumberId);
-        }
         continue;
       }
 
-      if (!summary.businessId) {
-        summary.businessId = business._id;
-      }
+      result.matched = true;
+      result.businessId = business._id;
 
       if (messages.length > 0) {
         const contactNames = new Map();
@@ -191,24 +204,24 @@ async function processPayload(payload) {
         }
 
         for (const message of messages) {
-          const result = await saveIncomingMessage(
+          const outcome = await saveIncomingMessage(
             business._id,
             message,
             contactNames
           );
-          if (result === "saved") summary.messagesSaved += 1;
-          else if (result === "duplicate") summary.duplicates += 1;
+          if (outcome === "saved") result.messagesSaved += 1;
+          else if (outcome === "duplicate") result.duplicates += 1;
         }
       }
 
       for (const status of statuses) {
         const updated = await updateMessageStatus(business._id, status);
-        if (updated) summary.statusesUpdated += 1;
+        if (updated) result.statusesUpdated += 1;
       }
     }
   }
 
-  return summary;
+  return { results: [...results.values()] };
 }
 
 function extractMessageText(message) {
