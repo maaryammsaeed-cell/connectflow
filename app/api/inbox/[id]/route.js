@@ -85,12 +85,17 @@ export async function PATCH(request, { params }) {
   if ("reminderAt" in data) {
     if (data.reminderAt === null || data.reminderAt === "") {
       update.reminderAt = null;
+      update.reminderCompletedAt = null;
     } else {
       const date = new Date(data.reminderAt);
       if (Number.isNaN(date.getTime())) {
         return jsonError("Invalid reminder date.", 400);
       }
       update.reminderAt = date;
+      // Rescheduling ya edit karte waqt reminder dobara pending ho jata hai.
+      if (!("reminderCompletedAt" in data)) {
+        update.reminderCompletedAt = null;
+      }
     }
   }
 
@@ -99,6 +104,24 @@ export async function PATCH(request, { params }) {
       typeof data.reminderText === "string"
         ? data.reminderText.trim().slice(0, 200)
         : "";
+  }
+
+  if ("reminderCompletedAt" in data) {
+    if (
+      data.reminderCompletedAt === null ||
+      data.reminderCompletedAt === ""
+    ) {
+      update.reminderCompletedAt = null;
+    } else {
+      const completedAt = new Date(data.reminderCompletedAt);
+      if (Number.isNaN(completedAt.getTime())) {
+        return jsonError("Invalid reminder completion date.", 400);
+      }
+      if (!(update.reminderAt ?? conversation.reminderAt)) {
+        return jsonError("Cannot complete a reminder without a due date.", 400);
+      }
+      update.reminderCompletedAt = completedAt;
+    }
   }
 
   if (Object.keys(update).length === 0) {

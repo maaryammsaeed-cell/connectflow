@@ -285,6 +285,11 @@ export const inboxPatchSchema = z.object({
     .string({ error: "Reminder text must be text." })
     .max(200, { error: "Reminder text must be under 200 characters." })
     .optional(),
+  reminderCompletedAt: z
+    .union([z.string().max(100), z.null()], {
+      error: "Invalid reminder completion date.",
+    })
+    .optional(),
 });
 
 export const messageSendSchema = z.object({

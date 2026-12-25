@@ -46,6 +46,7 @@ const ConversationSchema = new mongoose.Schema(
     notes: { type: String, default: "" },
     reminderAt: { type: Date, default: null },
     reminderText: { type: String, default: "" },
+    reminderCompletedAt: { type: Date, default: null },
 
     tags: { type: [String], default: [] },
   },
@@ -53,6 +54,7 @@ const ConversationSchema = new mongoose.Schema(
 );
 
 ConversationSchema.index({ businessId: 1, lastMessageAt: -1 });
+ConversationSchema.index({ businessId: 1, reminderAt: 1 });
 
 export default mongoose.models.Conversation ||
   mongoose.model("Conversation", ConversationSchema);
