@@ -40,9 +40,10 @@ export default function CampaignsView() {
             setCampaigns(campData.campaigns || []);
             setContacts(campData.contacts || []);
             setTags(campData.tags || []);
-
-            if (tplRes.ok) {
-                const tplData = await tplRes.json();
+            const tplData = await tplRes.json().catch(() => ({}));
+            if (!tplRes.ok) {
+                setError(tplData.error || "Could not load Meta templates.");
+            } else {
                 setTemplates(tplData.templates || []);
             }
         } catch (err) {
@@ -304,8 +305,8 @@ export default function CampaignsView() {
                                         type="button"
                                         onClick={() => setTargetMode(m.id)}
                                         className={`rounded-lg px-3 py-1.5 text-xs font-medium ${targetMode === m.id
-                                                ? "bg-emerald-600 text-white"
-                                                : "bg-slate-100 text-slate-700"
+                                            ? "bg-emerald-600 text-white"
+                                            : "bg-slate-100 text-slate-700"
                                             }`}
                                     >
                                         {m.label}
@@ -346,8 +347,8 @@ export default function CampaignsView() {
                                     <label
                                         key={c._id}
                                         className={`flex items-center justify-between rounded-lg px-2 py-1 text-xs ${c.marketingOptOut
-                                                ? "bg-red-50 text-slate-400"
-                                                : "hover:bg-slate-50"
+                                            ? "bg-red-50 text-slate-400"
+                                            : "hover:bg-slate-50"
                                             }`}
                                     >
                                         <span className="flex items-center gap-2">
