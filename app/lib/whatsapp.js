@@ -387,3 +387,94 @@ export async function sendWhatsAppTemplate({
 
   return { id: data?.messages?.[0]?.id || "" };
 }
+// Saare templates (APPROVED, PENDING, REJECTED) fetch karta hai
+export async function fetchAllWhatsAppTemplates({ wabaId, token }) {
+  const url = `${graphBaseUrl()}/${encodeURIComponent(
+    wabaId
+  )}/message_templates?fields=name,status,language,category,components&limit=100`;
+
+  const data = await metaFetch(
+    url,
+    { headers: { Authorization: `Bearer ${token}` } },
+    "Meta could not load message templates."
+  );
+
+  const list = Array.isArray(data?.data) ? data.data : [];
+  return list.map((t) => {
+    const bodyComp = (t.components || []).find((c) => c.type === "BODY");
+    return {
+      name: t.name,
+      status: String(t.status || "PENDING").toUpperCase(),
+      language: t.language || "en_US",
+      category: t.category || "MARKETING",
+      bodyText: bodyComp?.text || "",
+    };
+  });
+}
+
+// Meta par naya custom template create/submit karta hai
+export async function createWhatsAppTemplate({
+  wabaId,
+  token,
+  name,
+  category = "MARKETING",
+  language = "en_US",
+  bodyText,
+  sampleValues = [],
+}) {
+  const url = `${graphBaseUrl()}/${encodeURIComponent(
+    wabaId
+  )}/message_templates`;
+
+  const cleanName = String(name || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+
+  const bodyComponent = { type: "BODY", text: String(bodyText || "").trim() };
+
+  // Agar {{1}}, {{2}} variables hain to Meta ko sample values dena zaroori hai
+  const varMatches = bodyComponent.text.match(/\{\{\d+\}\}/g) || [];
+  const uniqueVars = [...new Set(varMatches)];
+  if (uniqueVars.length > 0) {
+    const samples = uniqueVars.map(
+      (_, i) => String(sampleValues[i] || `Sample ${i + 1}`)
+    );
+    bodyComponent.example = { body_text: [samples] };
+  }
+
+  return metaFetch(
+    url,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        name: cleanName,
+        category,
+        language,
+        components: [bodyComponent],
+      }),
+    },
+    "Meta could not create this template."
+  );
+}
+
+// Meta se template delete karta hai
+export async function deleteWhatsAppTemplate({ wabaId, token, name }) {
+  const url = `${graphBaseUrl()}/${encodeURIComponent(
+    wabaId
+  )}/message_templates?name=${encodeURIComponent(name)}`;
+
+  return metaFetch(
+    url,
+    {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    },
+    "Meta could not delete this template."
+  );
+}

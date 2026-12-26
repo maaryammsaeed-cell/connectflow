@@ -10,6 +10,7 @@ const ADMIN_ITEMS = [
   { label: "Inbox", href: "/inbox", icon: "inbox", badgeKey: "inbox" },
   { label: "Leads", href: "/leads", icon: "users" },
   { label: "Campaigns", href: "/campaigns", icon: "campaign" },
+  { label: "Templates", href: "/templates", icon: "templates" },
   { label: "Pipeline", href: "/pipeline", icon: "pipeline" },
   { label: "Reminders", href: "/reminders", icon: "bell" },
   { label: "Team", href: "/team", icon: "team" },
