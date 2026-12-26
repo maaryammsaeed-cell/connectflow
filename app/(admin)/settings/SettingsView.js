@@ -234,7 +234,13 @@ function Field({
   );
 }
 
-function SaveBar({ dirty, saving, savedLabel, onReset, saveLabel = "Save changes" }) {
+function SaveBar({
+  dirty,
+  saving,
+  savedLabel,
+  onReset,
+  saveLabel = "Save changes",
+}) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/70 px-5 py-4 sm:px-6">
       <p className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
@@ -304,39 +310,39 @@ export default function SettingsView({
 
   const tabs = canManage
     ? [
-        {
-          id: "profile",
-          label: "Business Profile",
-          icon: "profile",
-          hint: "Identity & contact details",
-        },
-        {
-          id: "operations",
-          label: "Operations",
-          icon: "operations",
-          hint: "Services & working hours",
-        },
-        {
-          id: "whatsapp",
-          label: "WhatsApp Integration",
-          icon: "whatsapp",
-          hint: "Business number",
-        },
-        {
-          id: "account",
-          label: "Account & Workspace",
-          icon: "account",
-          hint: "Workspace overview",
-        },
-      ]
+      {
+        id: "profile",
+        label: "Business Profile",
+        icon: "profile",
+        hint: "Identity & contact details",
+      },
+      {
+        id: "operations",
+        label: "Operations",
+        icon: "operations",
+        hint: "Services & working hours",
+      },
+      {
+        id: "whatsapp",
+        label: "WhatsApp Integration",
+        icon: "whatsapp",
+        hint: "Business number",
+      },
+      {
+        id: "account",
+        label: "Account & Workspace",
+        icon: "account",
+        hint: "Workspace overview",
+      },
+    ]
     : [
-        {
-          id: "account",
-          label: "Account & Workspace",
-          icon: "account",
-          hint: "Workspace overview",
-        },
-      ];
+      {
+        id: "account",
+        label: "Account & Workspace",
+        icon: "account",
+        hint: "Workspace overview",
+      },
+    ];
 
   const [tab, setTab] = useState(tabs[0].id);
   const [saved, setSaved] = useState(initialBusiness);
@@ -346,11 +352,18 @@ export default function SettingsView({
   const [notice, setNotice] = useState(null);
   const [otherDraft, setOtherDraft] = useState("");
 
-  const [whatsapp, setWhatsapp] = useState(initialWhatsapp);
+  const [whatsapp, setWhatsapp] = useState(initialWhatsapp || {});
   const [whatsappInput, setWhatsappInput] = useState(
-    initialWhatsapp.number || ""
+    initialWhatsapp?.number || ""
   );
   const [disconnecting, setDisconnecting] = useState(false);
+
+  const [waForm, setWaForm] = useState({
+    phoneNumberId: "",
+    wabaId: "",
+    accessToken: "",
+  });
+  const [connectingWa, setConnectingWa] = useState(false);
 
   useEffect(() => {
     if (!notice) return;
@@ -365,7 +378,8 @@ export default function SettingsView({
     JSON.stringify(pickFields(form, OPERATION_FIELDS)) !==
     JSON.stringify(pickFields(saved, OPERATION_FIELDS));
   const whatsappDirty =
-    String(whatsappInput || "").trim() !== String(whatsapp.number || "");
+    String(whatsappInput || "").trim() !==
+    String(whatsapp.number || "").trim();
 
   function update(field, value) {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -441,7 +455,7 @@ export default function SettingsView({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           section: "whatsapp",
-          whatsappNumber: whatsappInput,
+          whatsappNumber: whatsappInput.trim(),
         }),
       });
       const data = await response.json().catch(() => ({}));
@@ -455,7 +469,6 @@ export default function SettingsView({
         return;
       }
 
-      // Sirf business contact number badla hai; Meta connection waisi hi rehti hai
       const nextNumber = data.whatsappNumber || "";
       setWhatsapp((prev) => ({ ...prev, number: nextNumber }));
       setWhatsappInput(nextNumber);
@@ -473,6 +486,46 @@ export default function SettingsView({
       });
     } finally {
       setSavingSection("");
+    }
+  }
+
+  async function connectWhatsapp(event) {
+    event.preventDefault();
+    if (connectingWa) return;
+    setConnectingWa(true);
+    setNotice(null);
+
+    try {
+      const response = await fetch("/api/whatsapp/connect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(waForm),
+      });
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok || !data.ok) {
+        setNotice({
+          tone: "error",
+          text: data.error || "Could not connect WhatsApp.",
+        });
+        return;
+      }
+
+      const nextStatus = data.status || { connected: true };
+      setWhatsapp((prev) => ({ ...prev, ...nextStatus }));
+      if (nextStatus.number) {
+        setWhatsappInput(nextStatus.number);
+      }
+      setWaForm({ phoneNumberId: "", wabaId: "", accessToken: "" });
+      setNotice({ tone: "ok", text: "WhatsApp connected successfully!" });
+      router.refresh();
+    } catch {
+      setNotice({
+        tone: "error",
+        text: "Network error. Please try again.",
+      });
+    } finally {
+      setConnectingWa(false);
     }
   }
 
@@ -503,8 +556,8 @@ export default function SettingsView({
         return;
       }
 
-      const status = data.status || {};
-      setWhatsapp(status);
+      const status = data.status || { connected: false };
+      setWhatsapp((prev) => ({ ...prev, ...status }));
       setNotice({ tone: "ok", text: "WhatsApp disconnected." });
       router.refresh();
     } catch {
@@ -520,7 +573,12 @@ export default function SettingsView({
   function addService(value) {
     const clean = String(value || "").trim();
     const services = form.services || [];
-    if (!clean || services.includes(clean)) return;
+    if (
+      !clean ||
+      services.some((item) => item.toLowerCase() === clean.toLowerCase())
+    ) {
+      return;
+    }
     update("services", [...services, clean]);
   }
 
@@ -534,7 +592,12 @@ export default function SettingsView({
   function addOtherService() {
     const clean = otherDraft.trim();
     const otherServices = form.otherServices || [];
-    if (!clean || otherServices.includes(clean)) return;
+    if (
+      !clean ||
+      otherServices.some((item) => item.toLowerCase() === clean.toLowerCase())
+    ) {
+      return;
+    }
     update("otherServices", [...otherServices, clean]);
     setOtherDraft("");
   }
@@ -564,10 +627,9 @@ export default function SettingsView({
   const serviceOptions = getServiceOptions(form.category);
 
   const prefixInputClass = (hasError) =>
-    `w-full rounded-r-xl border border-l-0 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:ring-2 ${
-      hasError
-        ? "border-red-400 focus:border-red-500 focus:ring-red-100"
-        : "border-slate-200 focus:border-emerald-500 focus:ring-emerald-100"
+    `w-full rounded-r-xl border border-l-0 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:ring-2 ${hasError
+      ? "border-red-400 focus:border-red-500 focus:ring-red-100"
+      : "border-slate-200 focus:border-emerald-500 focus:ring-emerald-100"
     }`;
 
   return (
@@ -597,11 +659,11 @@ export default function SettingsView({
 
           <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-sm font-bold text-emerald-700">
-              {(workspace.name || "W").trim().charAt(0).toUpperCase()}
+              {(workspace?.name || "W").trim().charAt(0).toUpperCase()}
             </span>
             <div className="min-w-0">
               <p className="max-w-[190px] truncate text-sm font-semibold text-slate-900">
-                {workspace.name}
+                {workspace?.name}
               </p>
               <p className="mt-0.5 text-[11px] text-slate-500">
                 {canManage ? "Workspace admin" : "Employee access"}
@@ -609,6 +671,18 @@ export default function SettingsView({
             </div>
           </div>
         </div>
+
+        {notice ? (
+          <div
+            role="status"
+            className={`mt-5 rounded-2xl border px-4 py-3 text-sm font-medium ${notice.tone === "error"
+                ? "border-red-200 bg-red-50 text-red-700"
+                : "border-emerald-200 bg-emerald-50 text-emerald-800"
+              }`}
+          >
+            {notice.text}
+          </div>
+        ) : null}
 
         {!canManage ? (
           <div className="mt-6 flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3.5 text-sm text-amber-800">
@@ -639,26 +713,23 @@ export default function SettingsView({
                         setTab(item.id);
                         setErrors({});
                       }}
-                      className={`flex shrink-0 items-start gap-2.5 rounded-xl px-3 py-2.5 text-left transition lg:w-full ${
-                        active
+                      className={`flex shrink-0 items-start gap-2.5 rounded-xl px-3 py-2.5 text-left transition lg:w-full ${active
                           ? "bg-emerald-50 ring-1 ring-emerald-100"
                           : "hover:bg-slate-50"
-                      }`}
+                        }`}
                     >
                       <span
-                        className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
-                          active
+                        className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${active
                             ? "bg-emerald-600 text-white"
                             : "bg-slate-100 text-slate-500"
-                        }`}
+                          }`}
                       >
                         <Icon name={item.icon} className="h-3.5 w-3.5" />
                       </span>
                       <span className="min-w-0">
                         <span
-                          className={`flex items-center gap-1.5 whitespace-nowrap text-[13px] font-semibold ${
-                            active ? "text-emerald-800" : "text-slate-700"
-                          }`}
+                          className={`flex items-center gap-1.5 whitespace-nowrap text-[13px] font-semibold ${active ? "text-emerald-800" : "text-slate-700"
+                            }`}
                         >
                           {item.label}
                           {item.id === "whatsapp" && whatsapp.connected ? (
@@ -948,333 +1019,247 @@ export default function SettingsView({
                   />
 
                   <div className="space-y-8 px-5 py-6 sm:px-6">
-                    <div>
-                      <h3 className="text-sm font-semibold text-slate-900">
-                        Company details
-                      </h3>
-                      <div className="mt-4 grid gap-5 sm:grid-cols-2">
-                        <Field
+                    <div className="grid gap-5 sm:grid-cols-2">
+                      <Field
+                        id="businessType"
+                        label="Business type"
+                        error={errors.businessType}
+                      >
+                        <select
                           id="businessType"
-                          label="Business type"
-                          required
-                          error={errors.businessType}
+                          value={form.businessType || ""}
+                          onChange={(event) =>
+                            update("businessType", event.target.value)
+                          }
+                          className={fieldInputClass(
+                            Boolean(errors.businessType)
+                          )}
                         >
-                          <select
-                            id="businessType"
-                            value={form.businessType || ""}
-                            onChange={(event) =>
-                              update("businessType", event.target.value)
-                            }
-                            className={fieldInputClass(
-                              Boolean(errors.businessType)
-                            )}
-                          >
-                            <option value="">Select business type</option>
-                            {BUSINESS_TYPES.map((type) => (
-                              <option key={type} value={type}>
-                                {type}
-                              </option>
-                            ))}
-                          </select>
-                        </Field>
+                          <option value="">Select business type</option>
+                          {BUSINESS_TYPES.map((type) => (
+                            <option key={type} value={type}>
+                              {type}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
 
-                        <Field
-                          id="employees"
-                          label="Number of employees"
-                          required
-                          error={errors.employees}
-                        >
-                          <select
-                            id="employees"
-                            value={form.employees || ""}
-                            onChange={(event) =>
-                              update("employees", event.target.value)
-                            }
-                            className={fieldInputClass(
-                              Boolean(errors.employees)
-                            )}
-                          >
-                            <option value="">Select employees</option>
-                            {EMPLOYEE_OPTIONS.map((option) => (
-                              <option key={option} value={option}>
-                                {option}
-                              </option>
-                            ))}
-                          </select>
-                        </Field>
-
-                        <Field
-                          id="branches"
-                          label="Number of branches"
-                          required
-                          error={errors.branches}
-                        >
-                          <select
-                            id="branches"
-                            value={form.branches || ""}
-                            onChange={(event) =>
-                              update("branches", event.target.value)
-                            }
-                            className={fieldInputClass(
-                              Boolean(errors.branches)
-                            )}
-                          >
-                            <option value="">Select branches</option>
-                            {BRANCH_OPTIONS.map((option) => (
-                              <option key={option} value={option}>
-                                {option}
-                              </option>
-                            ))}
-                          </select>
-                        </Field>
-
-                        <Field
-                          id="yearEstablished"
-                          label="Year established"
-                          error={errors.yearEstablished}
-                        >
-                          <input
-                            id="yearEstablished"
-                            value={form.yearEstablished || ""}
-                            onChange={(event) =>
-                              update("yearEstablished", event.target.value)
-                            }
-                            className={fieldInputClass(
-                              Boolean(errors.yearEstablished)
-                            )}
-                            placeholder="2021"
-                            inputMode="numeric"
-                          />
-                        </Field>
-
-                        <Field
+                      <Field
+                        id="currency"
+                        label="Currency"
+                        error={errors.currency}
+                      >
+                        <select
                           id="currency"
-                          label="Currency"
-                          error={errors.currency}
+                          value={form.currency || ""}
+                          onChange={(event) =>
+                            update("currency", event.target.value)
+                          }
+                          className={fieldInputClass(Boolean(errors.currency))}
                         >
-                          <select
-                            id="currency"
-                            value={form.currency || ""}
-                            onChange={(event) =>
-                              update("currency", event.target.value)
-                            }
-                            className={fieldInputClass(Boolean(errors.currency))}
-                          >
-                            {CURRENCIES.map((currency) => (
-                              <option key={currency} value={currency}>
-                                {currency}
-                              </option>
-                            ))}
-                          </select>
-                        </Field>
-                      </div>
+                          <option value="">Select currency</option>
+                          {CURRENCIES.map((cur) => (
+                            <option key={cur} value={cur}>
+                              {cur}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+
+                      <Field
+                        id="employees"
+                        label="Team size"
+                        error={errors.employees}
+                      >
+                        <select
+                          id="employees"
+                          value={form.employees || ""}
+                          onChange={(event) =>
+                            update("employees", event.target.value)
+                          }
+                          className={fieldInputClass(Boolean(errors.employees))}
+                        >
+                          <option value="">Select team size</option>
+                          {EMPLOYEE_OPTIONS.map((opt) => (
+                            <option key={opt} value={opt}>
+                              {opt}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+
+                      <Field
+                        id="branches"
+                        label="Branches"
+                        error={errors.branches}
+                      >
+                        <select
+                          id="branches"
+                          value={form.branches || ""}
+                          onChange={(event) =>
+                            update("branches", event.target.value)
+                          }
+                          className={fieldInputClass(Boolean(errors.branches))}
+                        >
+                          <option value="">Select branches</option>
+                          {BRANCH_OPTIONS.map((opt) => (
+                            <option key={opt} value={opt}>
+                              {opt}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+
+                      <Field
+                        id="yearEstablished"
+                        label="Year established"
+                        error={errors.yearEstablished}
+                      >
+                        <input
+                          id="yearEstablished"
+                          type="text"
+                          value={form.yearEstablished || ""}
+                          onChange={(event) =>
+                            update("yearEstablished", event.target.value)
+                          }
+                          className={fieldInputClass(
+                            Boolean(errors.yearEstablished)
+                          )}
+                          placeholder="e.g. 2019"
+                        />
+                      </Field>
                     </div>
 
-                    <div className="border-t border-slate-100 pt-7">
-                      <h3 className="text-sm font-semibold text-slate-900">
-                        Services &amp; offerings
-                      </h3>
-                      <div className="mt-4 grid gap-5 sm:grid-cols-2">
-                        <Field
-                          id="primaryServices"
-                          label="Primary services"
-                          required
-                          error={errors.services}
-                        >
-                          <div
-                            className={`rounded-xl border bg-white px-3 py-2.5 ${
-                              errors.services
-                                ? "border-red-400"
-                                : "border-slate-200"
-                            }`}
-                          >
-                            <div className="flex flex-wrap gap-2">
-                              {services.length === 0 ? (
-                                <span className="py-1 text-xs text-slate-400">
-                                  No services added yet
-                                </span>
-                              ) : (
-                                services.map((service) => (
-                                  <span
-                                    key={service}
-                                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800 ring-1 ring-emerald-100"
-                                  >
-                                    {service}
-                                    <button
-                                      type="button"
-                                      onClick={() => removeService(service)}
-                                      className="text-emerald-600 transition hover:text-emerald-900"
-                                      aria-label={`Remove ${service}`}
-                                    >
-                                      ×
-                                    </button>
-                                  </span>
-                                ))
-                              )}
-                            </div>
-
-                            <select
-                              value=""
-                              onChange={(event) =>
-                                addService(event.target.value)
+                    {/* Services */}
+                    <div>
+                      <label className={labelClass}>Services</label>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {serviceOptions.map((item) => {
+                          const selected = services.includes(item);
+                          return (
+                            <button
+                              key={item}
+                              type="button"
+                              onClick={() =>
+                                selected ? removeService(item) : addService(item)
                               }
-                              className="mt-2 w-full border-t border-slate-100 bg-transparent pt-2 text-xs text-slate-500 outline-none"
+                              className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${selected
+                                  ? "border-emerald-600 bg-emerald-50 text-emerald-700"
+                                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                                }`}
                             >
-                              <option value="">+ Add a service</option>
-                              {serviceOptions
-                                .filter(
-                                  (service) => !services.includes(service)
-                                )
-                                .map((service) => (
-                                  <option key={service} value={service}>
-                                    {service}
-                                  </option>
-                                ))}
-                            </select>
-                          </div>
-                        </Field>
+                              {item}
+                            </button>
+                          );
+                        })}
+                      </div>
 
-                        <Field
-                          id="otherServices"
-                          label="Other services"
-                          error={errors.otherServices}
+                      <div className="mt-4 flex gap-2">
+                        <input
+                          value={otherDraft}
+                          onChange={(e) => setOtherDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              addOtherService();
+                            }
+                          }}
+                          placeholder="Add custom service..."
+                          className={fieldInputClass(false)}
+                        />
+                        <button
+                          type="button"
+                          onClick={addOtherService}
+                          className="shrink-0 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
                         >
-                          <div
-                            className={`rounded-xl border bg-white px-3 py-2.5 ${
-                              errors.otherServices
-                                ? "border-red-400"
-                                : "border-slate-200"
-                            }`}
-                          >
-                            <div className="flex items-center gap-2">
-                              <input
-                                id="otherServices"
-                                value={otherDraft}
-                                onChange={(event) =>
-                                  setOtherDraft(event.target.value)
-                                }
-                                onKeyDown={(event) => {
-                                  if (event.key === "Enter") {
-                                    event.preventDefault();
-                                    addOtherService();
-                                  }
-                                }}
-                                placeholder="Add other services"
-                                className="min-w-0 flex-1 bg-transparent py-1 text-sm text-slate-900 outline-none placeholder:text-slate-400"
-                              />
+                          Add
+                        </button>
+                      </div>
+
+                      {otherServices.length > 0 ? (
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          {otherServices.map((item) => (
+                            <span
+                              key={item}
+                              className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700"
+                            >
+                              {item}
                               <button
                                 type="button"
-                                onClick={addOtherService}
-                                disabled={!otherDraft.trim()}
-                                className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-40"
+                                onClick={() => removeOtherService(item)}
+                                className="text-slate-400 hover:text-slate-700"
+                                aria-label={`Remove ${item}`}
                               >
-                                Add
+                                <Icon name="close" className="h-3 w-3" />
                               </button>
-                            </div>
-
-                            {otherServices.length > 0 ? (
-                              <div className="mt-2 flex flex-wrap gap-2 border-t border-slate-100 pt-2">
-                                {otherServices.map((service) => (
-                                  <span
-                                    key={service}
-                                    className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700"
-                                  >
-                                    {service}
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        removeOtherService(service)
-                                      }
-                                      className="text-slate-500 transition hover:text-slate-900"
-                                      aria-label={`Remove ${service}`}
-                                    >
-                                      ×
-                                    </button>
-                                  </span>
-                                ))}
-                              </div>
-                            ) : null}
-                          </div>
-                          <p className="mt-1.5 text-xs text-slate-400">
-                            Press Enter or click Add to include multiple
-                            services.
-                          </p>
-                        </Field>
-                      </div>
+                            </span>
+                          ))}
+                        </div>
+                      ) : null}
                     </div>
 
-                    <div className="border-t border-slate-100 pt-7">
-                      <h3 className="text-sm font-semibold text-slate-900">
-                        Working hours
-                      </h3>
-                      <div className="mt-4 grid gap-5 sm:grid-cols-2">
-                        <Field
-                          id="workingDays"
-                          label="Working days"
-                          required
-                          error={errors.workingDays}
-                        >
-                          <div className="flex flex-wrap gap-2">
-                            {DAYS.map((day) => {
-                              const active = workingDays.includes(day);
-                              return (
-                                <button
-                                  key={day}
-                                  type="button"
-                                  onClick={() => toggleDay(day)}
-                                  className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
-                                    active
-                                      ? "bg-emerald-700 text-white shadow-sm"
-                                      : "border border-slate-200 bg-white text-slate-600 hover:border-emerald-300"
+                    {/* Working days & hours */}
+                    <div className="grid gap-5 sm:grid-cols-2">
+                      <div className="sm:col-span-2">
+                        <label className={labelClass}>Working days</label>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          {DAYS.map((day) => {
+                            const active = workingDays.includes(day);
+                            return (
+                              <button
+                                key={day}
+                                type="button"
+                                onClick={() => toggleDay(day)}
+                                className={`rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${active
+                                    ? "border-emerald-600 bg-emerald-600 text-white"
+                                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                                   }`}
-                                >
-                                  {day}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </Field>
-
-                        <Field
-                          id="businessHours"
-                          label="Business hours"
-                          required
-                          error={errors.businessHours}
-                        >
-                          <div className="flex items-center gap-2">
-                            <input
-                              type="time"
-                              aria-label="Opening time"
-                              value={form.openTime || "09:00"}
-                              onChange={(event) =>
-                                update("openTime", event.target.value)
-                              }
-                              className={fieldInputClass(
-                                Boolean(errors.businessHours)
-                              )}
-                            />
-                            <span className="text-slate-400">-</span>
-                            <input
-                              type="time"
-                              aria-label="Closing time"
-                              value={form.closeTime || "18:00"}
-                              onChange={(event) =>
-                                update("closeTime", event.target.value)
-                              }
-                              className={fieldInputClass(
-                                Boolean(errors.businessHours)
-                              )}
-                            />
-                          </div>
-                        </Field>
+                              >
+                                {day}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
+
+                      <Field
+                        id="openTime"
+                        label="Opening time"
+                        error={errors.openTime || errors.businessHours}
+                      >
+                        <input
+                          id="openTime"
+                          type="time"
+                          value={form.openTime || ""}
+                          onChange={(e) => update("openTime", e.target.value)}
+                          className={fieldInputClass(
+                            Boolean(errors.openTime || errors.businessHours)
+                          )}
+                        />
+                      </Field>
+
+                      <Field
+                        id="closeTime"
+                        label="Closing time"
+                        error={errors.closeTime || errors.businessHours}
+                      >
+                        <input
+                          id="closeTime"
+                          type="time"
+                          value={form.closeTime || ""}
+                          onChange={(e) => update("closeTime", e.target.value)}
+                          className={fieldInputClass(
+                            Boolean(errors.closeTime || errors.businessHours)
+                          )}
+                        />
+                      </Field>
                     </div>
                   </div>
 
                   <SaveBar
                     dirty={operationsDirty}
                     saving={savingSection === "operations"}
-                    savedLabel="All operations changes saved"
+                    savedLabel="Operations settings saved"
                     onReset={() => discard(OPERATION_FIELDS)}
                   />
                 </section>
@@ -1283,332 +1268,228 @@ export default function SettingsView({
 
             {tab === "whatsapp" && canManage ? (
               <div className="space-y-5">
-                <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                {/* Business contact number */}
+                <form
+                  onSubmit={saveWhatsapp}
+                  noValidate
+                  className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+                >
                   <SectionHeader
                     icon="whatsapp"
-                    title="WhatsApp integration"
-                    description="Connect your WhatsApp Business number through Meta Cloud API to receive and reply to customer messages."
+                    title="WhatsApp business contact number"
+                    description="Display number stored on your workspace profile. Saving this does not reset your Meta API connection."
                     badge={
-                      whatsapp.connected ? (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-100">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                          Connected
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600 ring-1 ring-slate-200">
-                          <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
-                          Not connected
-                        </span>
-                      )
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${whatsapp.connected
+                            ? "bg-emerald-50 text-emerald-700"
+                            : "bg-slate-100 text-slate-600"
+                          }`}
+                      >
+                        <span
+                          className={`h-2 w-2 rounded-full ${whatsapp.connected
+                              ? "bg-emerald-500"
+                              : "bg-slate-400"
+                            }`}
+                        />
+                        {whatsapp.connected ? "Connected" : "Not connected"}
+                      </span>
                     }
                   />
 
                   <div className="px-5 py-6 sm:px-6">
-                    <div
-                      className={`flex items-start gap-3 rounded-2xl border px-4 py-4 ${
-                        whatsapp.connected
-                          ? "border-emerald-200 bg-emerald-50/60"
-                          : "border-slate-200 bg-slate-50"
-                      }`}
+                    <Field
+                      id="whatsappNumber"
+                      label="WhatsApp number"
+                      error={errors.whatsappNumber}
+                      hint="Include country code if applicable, e.g. 923001234567."
                     >
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-lg shadow-sm">
-                        💬
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-semibold text-slate-900">
-                          {whatsapp.connected
-                            ? `WhatsApp connected${
-                                whatsapp.displayPhoneNumber
-                                  ? ` · +${whatsapp.displayPhoneNumber}`
-                                  : ""
-                              }`
-                            : "WhatsApp not connected"}
-                        </p>
-                        <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                          {whatsapp.connected
-                            ? `${
-                                whatsapp.verifiedName
-                                  ? `${whatsapp.verifiedName} · `
-                                  : ""
-                              }Customer messages on this number appear in your Shared Inbox.${
-                                whatsapp.verifiedAt
-                                  ? ` Verified on ${formatDateTime(
-                                      whatsapp.verifiedAt
-                                    )}.`
-                                  : ""
-                              }`
-                            : "WhatsApp is not connected yet. ConnectFlow can connect your business number for you."}
-                        </p>
-                      </div>
-                    </div>
+                      <input
+                        id="whatsappNumber"
+                        type="tel"
+                        value={whatsappInput}
+                        onChange={(e) => setWhatsappInput(e.target.value)}
+                        className={fieldInputClass(
+                          Boolean(errors.whatsappNumber)
+                        )}
+                        placeholder="e.g. 923001234567"
+                      />
+                    </Field>
+                  </div>
 
+                  <SaveBar
+                    dirty={whatsappDirty}
+                    saving={savingSection === "whatsapp"}
+                    savedLabel="WhatsApp contact number saved"
+                    onReset={() => {
+                      setWhatsappInput(whatsapp.number || "");
+                      setErrors({});
+                    }}
+                  />
+                </form>
+
+                {/* Meta Cloud API connection */}
+                <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                  <SectionHeader
+                    icon="whatsapp"
+                    title="Meta WhatsApp Cloud API"
+                    description="Connect or manage your Meta WhatsApp Business credentials for live inbox messages."
+                  />
+
+                  <div className="px-5 py-6 sm:px-6">
                     {whatsapp.connected ? (
-                      <div className="mt-5 flex flex-wrap items-center gap-3">
+                      <div className="space-y-4">
+                        <div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-2">
+                          <div>
+                            <p className="text-xs font-medium text-slate-400">
+                              Phone Number ID
+                            </p>
+                            <p className="mt-0.5 font-mono text-sm text-slate-800">
+                              {whatsapp.phoneNumberId || "—"}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-xs font-medium text-slate-400">
+                              WABA ID
+                            </p>
+                            <p className="mt-0.5 font-mono text-sm text-slate-800">
+                              {whatsapp.wabaId || "—"}
+                            </p>
+                          </div>
+                          {whatsapp.connectedAt ? (
+                            <div className="sm:col-span-2">
+                              <p className="text-xs font-medium text-slate-400">
+                                Connected at
+                              </p>
+                              <p className="mt-0.5 text-sm text-slate-700">
+                                {formatDateTime(whatsapp.connectedAt)}
+                              </p>
+                            </div>
+                          ) : null}
+                        </div>
+
                         <button
                           type="button"
                           onClick={disconnectWhatsapp}
                           disabled={disconnecting}
-                          className="rounded-xl border border-rose-200 bg-white px-4 py-2.5 text-sm font-semibold text-rose-600 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
+                          className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 transition hover:bg-red-100 disabled:opacity-50"
                         >
-                          {disconnecting ? "Disconnecting..." : "Disconnect"}
+                          {disconnecting
+                            ? "Disconnecting..."
+                            : "Disconnect WhatsApp"}
                         </button>
                       </div>
                     ) : (
-                      <p className="mt-5 rounded-xl border border-slate-100 bg-slate-50 px-3.5 py-3 text-xs leading-relaxed text-slate-500">
-                        WhatsApp connection is managed for your workspace.
-                        Contact ConnectFlow support to connect or change your
-                        business number.
-                      </p>
-                    )}
-                  </div>
-                </section>
-
-                <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                  <SectionHeader
-                    icon="account"
-                    title="WhatsApp Business contact number"
-                    description="Shown across your workspace as your business contact number."
-                  />
-                  <div className="px-5 py-6 sm:px-6">
-                    <form onSubmit={saveWhatsapp} noValidate>
-                      <Field
-                        id="whatsappNumber"
-                        label="WhatsApp Business number"
-                        required
-                        error={errors.whatsappNumber}
-                        hint="Enter the number without the country code, e.g. 3001234567."
-                      >
-                        <div className="flex max-w-md">
-                          <span className="flex items-center rounded-l-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-600">
-                            🇵🇰 +92
-                          </span>
+                      <form onSubmit={connectWhatsapp} className="mt-5 space-y-3">
+                        <div>
+                          <label className="mb-1 block text-xs font-semibold text-slate-600">
+                            Phone Number ID
+                          </label>
                           <input
-                            id="whatsappNumber"
-                            type="tel"
-                            value={whatsappInput}
-                            onChange={(event) => {
-                              setWhatsappInput(event.target.value);
-                              setErrors((prev) => {
-                                const next = { ...prev };
-                                delete next.whatsappNumber;
-                                return next;
-                              });
-                            }}
-                            className={prefixInputClass(
-                              Boolean(errors.whatsappNumber)
-                            )}
-                            placeholder="300 1234567"
-                            inputMode="tel"
-                            aria-invalid={Boolean(errors.whatsappNumber)}
+                            required
+                            value={waForm.phoneNumberId}
+                            onChange={(e) =>
+                              setWaForm((p) => ({
+                                ...p,
+                                phoneNumberId: e.target.value.trim(),
+                              }))
+                            }
+                            placeholder="e.g. 123456789012345"
+                            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                           />
                         </div>
-                      </Field>
-
-                      <div className="mt-5 flex flex-wrap items-center gap-3">
+                        <div>
+                          <label className="mb-1 block text-xs font-semibold text-slate-600">
+                            WhatsApp Business Account (WABA) ID
+                          </label>
+                          <input
+                            required
+                            value={waForm.wabaId}
+                            onChange={(e) =>
+                              setWaForm((p) => ({
+                                ...p,
+                                wabaId: e.target.value.trim(),
+                              }))
+                            }
+                            placeholder="e.g. 987654321098765"
+                            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-xs font-semibold text-slate-600">
+                            Access Token
+                          </label>
+                          <input
+                            required
+                            type="password"
+                            autoComplete="off"
+                            value={waForm.accessToken}
+                            onChange={(e) =>
+                              setWaForm((p) => ({
+                                ...p,
+                                accessToken: e.target.value.trim(),
+                              }))
+                            }
+                            placeholder="Meta permanent / temporary access token"
+                            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                          />
+                        </div>
                         <button
                           type="submit"
-                          disabled={!whatsappDirty || savingSection === "whatsapp"}
-                          className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-200 disabled:cursor-not-allowed disabled:opacity-50"
+                          disabled={connectingWa}
+                          className="rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
                         >
-                          {savingSection === "whatsapp"
-                            ? "Saving..."
-                            : whatsapp.number
-                              ? "Update number"
-                              : "Save number"}
+                          {connectingWa ? "Connecting..." : "Connect WhatsApp"}
                         </button>
-
-                        {whatsappDirty && whatsapp.number ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setWhatsappInput(whatsapp.number || "");
-                              setErrors((prev) => {
-                                const next = { ...prev };
-                                delete next.whatsappNumber;
-                                return next;
-                              });
-                            }}
-                            disabled={savingSection === "whatsapp"}
-                            className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
-                          >
-                            Cancel
-                          </button>
-                        ) : null}
-                      </div>
-                    </form>
+                      </form>
+                    )}
                   </div>
-                </section>
-
-                <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-                  <h3 className="text-sm font-semibold text-slate-900">
-                    How WhatsApp integration works
-                  </h3>
-                  <ul className="mt-4 space-y-3 text-sm text-slate-600">
-                    <li className="flex items-start gap-2.5">
-                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
-                        <Icon name="check" className="h-3 w-3" />
-                      </span>
-                      ConnectFlow aapke business ka WhatsApp Business number
-                      Meta Cloud API se connect karta hai — aapko koi technical
-                      ID ya token enter nahi karna padta.
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
-                        <Icon name="check" className="h-3 w-3" />
-                      </span>
-                      Customer messages is number se Shared Inbox mein aate
-                      hain, aur replies isi connected number se jate hain.
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
-                        <Icon name="check" className="h-3 w-3" />
-                      </span>
-                      Agar status Not connected dikhe ya number change karna ho
-                      to ConnectFlow support se rabta karein.
-                    </li>
-                  </ul>
-                  <p className="mt-5 rounded-xl border border-slate-100 bg-slate-50 px-3.5 py-3 text-xs leading-relaxed text-slate-500">
-                    Business contact number badalne se WhatsApp connection par
-                    asar nahi padta.
-                  </p>
                 </section>
               </div>
             ) : null}
 
             {tab === "account" ? (
-              <div className="space-y-5">
-                <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                  <SectionHeader
-                    icon="account"
-                    title="Account details"
-                    description="Your personal login and role in this workspace."
-                  />
-                  <dl className="divide-y divide-slate-100 text-sm">
-                    <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 sm:px-6">
-                      <dt className="text-slate-500">Full name</dt>
-                      <dd className="font-medium text-slate-900">
-                        {account.name}
-                      </dd>
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 sm:px-6">
-                      <dt className="text-slate-500">Login email</dt>
-                      <dd className="font-medium text-slate-900">
-                        {account.email}
-                      </dd>
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 sm:px-6">
-                      <dt className="text-slate-500">Role</dt>
-                      <dd>
-                        <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-100">
-                          {account.roleLabel}
-                        </span>
-                      </dd>
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 sm:px-6">
-                      <dt className="text-slate-500">Email status</dt>
-                      <dd className="inline-flex items-center gap-1.5 font-medium text-emerald-700">
-                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                        Verified
-                      </dd>
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 sm:px-6">
-                      <dt className="text-slate-500">Member since</dt>
-                      <dd className="font-medium text-slate-900">
-                        {account.joinedLabel}
-                      </dd>
-                    </div>
-                  </dl>
-                  <div className="border-t border-slate-100 bg-slate-50/70 px-5 py-4 sm:px-6">
-                    <Link
-                      href="/profile"
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 transition hover:text-emerald-800"
-                    >
-                      View my profile
-                      <Icon name="arrow" className="h-3.5 w-3.5" />
-                    </Link>
+              <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <SectionHeader
+                  icon="account"
+                  title="Account & workspace"
+                  description="Read-only details for your signed-in profile and active workspace."
+                />
+
+                <div className="grid gap-4 px-5 py-6 sm:grid-cols-2 sm:px-6">
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                    <p className="text-xs font-medium text-slate-400">Name</p>
+                    <p className="mt-1 text-sm font-semibold text-slate-900">
+                      {account?.name || "—"}
+                    </p>
                   </div>
-                </section>
-
-                <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                  <SectionHeader
-                    icon="shield"
-                    title="Workspace overview"
-                    description="Summary of this business workspace."
-                  />
-                  <dl className="divide-y divide-slate-100 text-sm">
-                    <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 sm:px-6">
-                      <dt className="text-slate-500">Workspace name</dt>
-                      <dd className="font-medium text-slate-900">
-                        {workspace.name}
-                      </dd>
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 sm:px-6">
-                      <dt className="text-slate-500">Workspace ID</dt>
-                      <dd className="font-mono text-xs font-semibold text-slate-700">
-                        {workspace.id}
-                      </dd>
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 sm:px-6">
-                      <dt className="text-slate-500">Workspace owner</dt>
-                      <dd className="font-medium text-slate-900">
-                        {workspace.ownerName}
-                      </dd>
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 sm:px-6">
-                      <dt className="text-slate-500">Onboarding completed</dt>
-                      <dd className="font-medium text-slate-900">
-                        {workspace.onboardingLabel || "—"}
-                      </dd>
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 sm:px-6">
-                      <dt className="text-slate-500">WhatsApp integration</dt>
-                      <dd>
-                        {workspace.whatsappConnected ? (
-                          <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700">
-                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                            Connected{workspace.whatsappNumber
-                              ? ` · +92 ${workspace.whatsappNumber}`
-                              : ""}
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1.5 font-medium text-slate-500">
-                            <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
-                            Not connected
-                          </span>
-                        )}
-                      </dd>
-                    </div>
-                  </dl>
-                </section>
-
-                {!canManage ? (
-                  <p className="px-1 text-xs leading-relaxed text-slate-400">
-                    Need to update your availability status? Use the status
-                    dropdown in the top header.
-                  </p>
-                ) : null}
-              </div>
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                    <p className="text-xs font-medium text-slate-400">
+                      Login Email
+                    </p>
+                    <p className="mt-1 text-sm font-semibold text-slate-900">
+                      {account?.email || "—"}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                    <p className="text-xs font-medium text-slate-400">
+                      Workspace
+                    </p>
+                    <p className="mt-1 text-sm font-semibold text-slate-900">
+                      {workspace?.name || "—"}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                    <p className="text-xs font-medium text-slate-400">Role</p>
+                    <p className="mt-1 text-sm font-semibold text-slate-900">
+                      {canManage ? "Owner / Admin" : "Employee"}
+                    </p>
+                  </div>
+                </div>
+              </section>
             ) : null}
           </div>
         </div>
       </div>
-
-      {notice ? (
-        <div
-          role="status"
-          className={`fixed bottom-5 right-5 z-[70] flex max-w-sm items-center gap-2 rounded-xl border px-4 py-3 text-sm font-medium shadow-lg ${
-            notice.tone === "error"
-              ? "border-rose-200 bg-rose-50 text-rose-700"
-              : "border-emerald-200 bg-emerald-50 text-emerald-700"
-          }`}
-        >
-          <Icon
-            name={notice.tone === "error" ? "close" : "check"}
-            className="h-4 w-4 shrink-0"
-          />
-          {notice.text}
-        </div>
-      ) : null}
     </div>
   );
 }
