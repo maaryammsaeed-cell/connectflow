@@ -210,67 +210,6 @@ function formatDateTime(value) {
   });
 }
 
-function describeWebhookLog(log) {
-  if (log.outcome === "invalid_signature") {
-    return {
-      label: "Invalid signature",
-      tone: "bg-rose-50 text-rose-700 ring-rose-200",
-      detail: "Meta ki request ka signature match nahi hua — APP_SECRET check karo.",
-    };
-  }
-  if (log.outcome === "bad_json") {
-    return {
-      label: "Bad request",
-      tone: "bg-rose-50 text-rose-700 ring-rose-200",
-      detail: "Request body JSON nahi thi.",
-    };
-  }
-  if (log.outcome === "processing_error") {
-    return {
-      label: "Processing error",
-      tone: "bg-rose-50 text-rose-700 ring-rose-200",
-      detail: log.error || "Webhook process karte waqt error aaya.",
-    };
-  }
-  if ((log.unmatchedPhoneNumberIds || []).length > 0) {
-    return {
-      label: "No business matched",
-      tone: "bg-amber-50 text-amber-700 ring-amber-200",
-      detail: `Phone number ID ${log.unmatchedPhoneNumberIds.join(
-        ", "
-      )} kisi connected business se match nahi hua. Settings → WhatsApp Integration se ye number dobara connect karo.`,
-    };
-  }
-  if (log.messagesSaved > 0) {
-    return {
-      label: `${log.messagesSaved} message${
-        log.messagesSaved > 1 ? "s" : ""
-      } saved`,
-      tone: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-      detail: "Customer ka message inbox mein save ho gaya.",
-    };
-  }
-  if (log.duplicates > 0) {
-    return {
-      label: "Duplicate ignored",
-      tone: "bg-slate-100 text-slate-600 ring-slate-200",
-      detail: "Ye message pehle se save tha (Meta retry).",
-    };
-  }
-  if (log.statusesSeen > 0) {
-    return {
-      label: "Delivery status update",
-      tone: "bg-slate-100 text-slate-600 ring-slate-200",
-      detail: "Sirf message ka sent/delivered/read status aaya tha.",
-    };
-  }
-  return {
-    label: "Event received",
-    tone: "bg-slate-100 text-slate-600 ring-slate-200",
-    detail: "Webhook aaya lekin koi naya message nahi tha.",
-  };
-}
-
 function Field({
   id,
   label,
@@ -359,7 +298,6 @@ export default function SettingsView({
   initialWhatsapp,
   workspace,
   account,
-  diagnostics,
   canManage,
 }) {
   const router = useRouter();
@@ -383,12 +321,6 @@ export default function SettingsView({
           label: "WhatsApp Integration",
           icon: "whatsapp",
           hint: "Business number",
-        },
-        {
-          id: "system",
-          label: "System Status",
-          icon: "shield",
-          hint: "WhatsApp diagnostics",
         },
         {
           id: "account",
@@ -418,14 +350,6 @@ export default function SettingsView({
   const [whatsappInput, setWhatsappInput] = useState(
     initialWhatsapp.number || ""
   );
-  const [connectForm, setConnectForm] = useState({
-    phoneNumberId: initialWhatsapp.phoneNumberId || "",
-    wabaId: initialWhatsapp.wabaId || "",
-    accessToken: "",
-  });
-  const [connectErrors, setConnectErrors] = useState({});
-  const [connectError, setConnectError] = useState("");
-  const [connecting, setConnecting] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
 
   useEffect(() => {
@@ -552,73 +476,17 @@ export default function SettingsView({
     }
   }
 
-  function updateConnectField(field, value) {
-    setConnectForm((prev) => ({ ...prev, [field]: value }));
-    setConnectErrors((prev) => {
-      const next = { ...prev };
-      delete next[field];
-      return next;
-    });
-    setConnectError("");
-  }
-
-  async function connectWhatsapp(event) {
-    event.preventDefault();
-    if (connecting) return;
-
-    setConnecting(true);
-    setConnectError("");
-    setConnectErrors({});
-    setNotice(null);
-
-    try {
-      const response = await fetch("/api/whatsapp/connect", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(connectForm),
-      });
-      const data = await response.json().catch(() => ({}));
-
-      if (!response.ok || !data.ok) {
-        setConnectErrors(data.errors || {});
-        setConnectError(
-          data.error ||
-            "Could not connect WhatsApp. Please check the credentials and try again."
-        );
-        return;
-      }
-
-      const status = data.status || {};
-      setWhatsapp(status);
-      setConnectForm({
-        phoneNumberId: status.phoneNumberId || connectForm.phoneNumberId,
-        wabaId: status.wabaId || connectForm.wabaId,
-        accessToken: "",
-      });
-      setNotice({ tone: "ok", text: "WhatsApp connected successfully." });
-      router.refresh();
-    } catch {
-      setConnectError(
-        "Network error. Please check your connection and try again."
-      );
-    } finally {
-      setConnecting(false);
-    }
-  }
-
   async function disconnectWhatsapp() {
-    if (disconnecting || connecting) return;
+    if (disconnecting) return;
     if (
       !window.confirm(
-        "Disconnect WhatsApp from this workspace? You will stop receiving new messages until you reconnect."
+        "Disconnect WhatsApp from this workspace? You will stop receiving new messages until we reconnect it for you."
       )
     ) {
       return;
     }
 
     setDisconnecting(true);
-    setConnectError("");
-    setConnectErrors({});
     setNotice(null);
 
     try {
@@ -628,25 +496,22 @@ export default function SettingsView({
       const data = await response.json().catch(() => ({}));
 
       if (!response.ok || !data.ok) {
-        setConnectError(
-          data.error || "Could not disconnect WhatsApp. Please try again."
-        );
+        setNotice({
+          tone: "error",
+          text: data.error || "Could not disconnect WhatsApp. Please try again.",
+        });
         return;
       }
 
       const status = data.status || {};
       setWhatsapp(status);
-      setConnectForm({
-        phoneNumberId: "",
-        wabaId: "",
-        accessToken: "",
-      });
       setNotice({ tone: "ok", text: "WhatsApp disconnected." });
       router.refresh();
     } catch {
-      setConnectError(
-        "Network error. Please check your connection and try again."
-      );
+      setNotice({
+        tone: "error",
+        text: "Network error. Please check your connection and try again.",
+      });
     } finally {
       setDisconnecting(false);
     }
@@ -1472,177 +1337,29 @@ export default function SettingsView({
                                     )}.`
                                   : ""
                               }`
-                            : "Add your Meta Cloud API credentials below. We verify them with Meta before saving."}
+                            : "WhatsApp is not connected yet. ConnectFlow can connect your business number for you."}
                         </p>
-                        {whatsapp.connected ? (
-                          <dl className="mt-3 grid gap-x-6 gap-y-1 text-[11px] text-slate-500 sm:grid-cols-2">
-                            <div className="flex gap-1.5">
-                              <dt className="font-semibold text-slate-600">
-                                Phone Number ID:
-                              </dt>
-                              <dd className="font-mono">
-                                {whatsapp.phoneNumberId}
-                              </dd>
-                            </div>
-                            <div className="flex gap-1.5">
-                              <dt className="font-semibold text-slate-600">
-                                WABA ID:
-                              </dt>
-                              <dd className="font-mono">{whatsapp.wabaId}</dd>
-                            </div>
-                            <div className="flex gap-1.5">
-                              <dt className="font-semibold text-slate-600">
-                                Access token:
-                              </dt>
-                              <dd>
-                                {whatsapp.hasStoredToken
-                                  ? "Stored securely (encrypted)"
-                                  : "—"}
-                              </dd>
-                            </div>
-                          </dl>
-                        ) : null}
                       </div>
                     </div>
 
-                    {connectError ? (
-                      <div
-                        role="alert"
-                        className="mt-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
-                      >
-                        {connectError}
-                      </div>
-                    ) : null}
-
-                    <form
-                      onSubmit={connectWhatsapp}
-                      noValidate
-                      className="mt-6"
-                    >
-                      <h3 className="text-sm font-semibold text-slate-900">
-                        {whatsapp.connected
-                          ? "Update Meta credentials"
-                          : "Connect with Meta credentials"}
-                      </h3>
-                      <p className="mt-1 text-xs leading-relaxed text-slate-500">
-                        Meta App Dashboard → WhatsApp → API Setup se ye values
-                        copy karo. Permanent System User token use karna behtar
-                        hai (temporary token 24 hours mein expire hota hai).
-                      </p>
-
-                      <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                        <Field
-                          id="whatsappPhoneNumberId"
-                          label="Phone Number ID"
-                          required
-                          error={connectErrors.phoneNumberId}
-                          hint="Meta → API Setup → Phone number ID"
-                        >
-                          <input
-                            id="whatsappPhoneNumberId"
-                            type="text"
-                            inputMode="numeric"
-                            value={connectForm.phoneNumberId}
-                            onChange={(event) =>
-                              updateConnectField(
-                                "phoneNumberId",
-                                event.target.value
-                              )
-                            }
-                            className={fieldInputClass(
-                              Boolean(connectErrors.phoneNumberId)
-                            )}
-                            placeholder="e.g. 123456789012345"
-                            autoComplete="off"
-                            aria-invalid={Boolean(connectErrors.phoneNumberId)}
-                          />
-                        </Field>
-
-                        <Field
-                          id="whatsappWabaId"
-                          label="WhatsApp Business Account (WABA) ID"
-                          required
-                          error={connectErrors.wabaId}
-                          hint="Meta → API Setup → WhatsApp Business Account ID"
-                        >
-                          <input
-                            id="whatsappWabaId"
-                            type="text"
-                            inputMode="numeric"
-                            value={connectForm.wabaId}
-                            onChange={(event) =>
-                              updateConnectField("wabaId", event.target.value)
-                            }
-                            className={fieldInputClass(
-                              Boolean(connectErrors.wabaId)
-                            )}
-                            placeholder="e.g. 123456789012345"
-                            autoComplete="off"
-                            aria-invalid={Boolean(connectErrors.wabaId)}
-                          />
-                        </Field>
-                      </div>
-
-                      <div className="mt-4">
-                        <Field
-                          id="whatsappAccessToken"
-                          label="Access token"
-                          required
-                          error={connectErrors.accessToken}
-                          hint={
-                            whatsapp.connected
-                              ? "Token dobara enter karo — purana token security ke liye kabhi wapas nahi dikhaya jata."
-                              : "Permanent System User token (recommended)."
-                          }
-                        >
-                          <input
-                            id="whatsappAccessToken"
-                            type="password"
-                            value={connectForm.accessToken}
-                            onChange={(event) =>
-                              updateConnectField(
-                                "accessToken",
-                                event.target.value
-                              )
-                            }
-                            className={fieldInputClass(
-                              Boolean(connectErrors.accessToken)
-                            )}
-                            placeholder="Paste Meta access token"
-                            autoComplete="new-password"
-                            spellCheck={false}
-                            aria-invalid={Boolean(connectErrors.accessToken)}
-                          />
-                        </Field>
-                      </div>
-
+                    {whatsapp.connected ? (
                       <div className="mt-5 flex flex-wrap items-center gap-3">
                         <button
-                          type="submit"
-                          disabled={connecting}
-                          className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-200 disabled:cursor-not-allowed disabled:opacity-50"
+                          type="button"
+                          onClick={disconnectWhatsapp}
+                          disabled={disconnecting}
+                          className="rounded-xl border border-rose-200 bg-white px-4 py-2.5 text-sm font-semibold text-rose-600 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
                         >
-                          {connecting
-                            ? "Verifying with Meta..."
-                            : whatsapp.connected
-                              ? "Verify & update connection"
-                              : "Test & connect WhatsApp"}
+                          {disconnecting ? "Disconnecting..." : "Disconnect"}
                         </button>
-
-                        {whatsapp.connected ? (
-                          <button
-                            type="button"
-                            onClick={disconnectWhatsapp}
-                            disabled={disconnecting || connecting}
-                            className="rounded-xl border border-rose-200 bg-white px-4 py-2.5 text-sm font-semibold text-rose-600 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
-                          >
-                            {disconnecting
-                              ? "Disconnecting..."
-                              : "Disconnect"}
-                          </button>
-                        ) : null}
                       </div>
-                    </form>
+                    ) : (
+                      <p className="mt-5 rounded-xl border border-slate-100 bg-slate-50 px-3.5 py-3 text-xs leading-relaxed text-slate-500">
+                        WhatsApp connection is managed for your workspace.
+                        Contact ConnectFlow support to connect or change your
+                        business number.
+                      </p>
+                    )}
                   </div>
                 </section>
 
@@ -1731,136 +1448,30 @@ export default function SettingsView({
                       <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
                         <Icon name="check" className="h-3 w-3" />
                       </span>
-                      Meta App Dashboard → WhatsApp → API Setup se Phone
-                      Number ID, WhatsApp Business Account (WABA) ID aur access
-                      token copy karo.
+                      ConnectFlow aapke business ka WhatsApp Business number
+                      Meta Cloud API se connect karta hai — aapko koi technical
+                      ID ya token enter nahi karna padta.
                     </li>
                     <li className="flex items-start gap-2.5">
                       <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
                         <Icon name="check" className="h-3 w-3" />
                       </span>
-                      Test &amp; connect par hum Meta se verify karte hain ke
-                      number aur WABA asal mein ek hi hain, phir app ko WABA
-                      par subscribe karte hain. Token server par encrypted
-                      save hota hai.
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
-                        <Icon name="check" className="h-3 w-3" />
-                      </span>
-                      Iske baad customer messages Shared Inbox mein aate
+                      Customer messages is number se Shared Inbox mein aate
                       hain, aur replies isi connected number se jate hain.
+                    </li>
+                    <li className="flex items-start gap-2.5">
+                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
+                        <Icon name="check" className="h-3 w-3" />
+                      </span>
+                      Agar status Not connected dikhe ya number change karna ho
+                      to ConnectFlow support se rabta karein.
                     </li>
                   </ul>
                   <p className="mt-5 rounded-xl border border-slate-100 bg-slate-50 px-3.5 py-3 text-xs leading-relaxed text-slate-500">
-                    Webhook callback URL (System Status tab) ko Meta App →
-                    WhatsApp → Configuration mein subscribe karna zaroori hai —
-                    warna incoming messages inbox mein nahi aayenge. Business
-                    contact number badalne se Meta connection par asar nahi
-                    padta.
+                    Business contact number badalne se WhatsApp connection par
+                    asar nahi padta.
                   </p>
                 </section>
-              </div>
-            ) : null}
-
-            {tab === "system" && canManage && diagnostics ? (
-              <div className="space-y-5">
-                <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                  <SectionHeader
-                    icon="shield"
-                    title="WhatsApp system status"
-                    description="Is business ki WhatsApp configuration aur is number par aane wale latest webhook events."
-                  />
-
-                  <div className="grid gap-3 px-5 py-6 sm:grid-cols-2 sm:px-6">
-                    {[
-                      ["Business access token (encrypted)", diagnostics.tokenSet],
-                      ["Business Phone Number ID", diagnostics.phoneNumberIdSet],
-                      ["Meta App secret (shared)", diagnostics.appSecretSet],
-                      ["Webhook verify token (shared)", diagnostics.verifyTokenSet],
-                    ].map(([label, ok]) => (
-                      <div
-                        key={label}
-                        className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-3 text-sm"
-                      >
-                        <span className="text-slate-600">{label}</span>
-                        <span
-                          className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
-                            ok ? "text-emerald-700" : "text-rose-600"
-                          }`}
-                        >
-                          <span
-                            className={`h-1.5 w-1.5 rounded-full ${
-                              ok ? "bg-emerald-500" : "bg-rose-500"
-                            }`}
-                          />
-                          {ok ? "Configured" : "Missing"}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="border-t border-slate-100 px-5 py-4 sm:px-6">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                      Webhook callback URL
-                    </p>
-                    <code className="mt-1 block break-all rounded-lg bg-slate-50 px-3 py-2 font-mono text-xs text-slate-700 ring-1 ring-slate-100">
-                      {diagnostics.webhookUrl}
-                    </code>
-                  </div>
-                </section>
-
-                <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                  <SectionHeader
-                    icon="whatsapp"
-                    title="Recent webhook events"
-                    description="Pipeline check karne ke liye apne phone se is business ke connected number par message bhejo aur ye page refresh karo."
-                  />
-
-                  {diagnostics.logs.length === 0 ? (
-                    <p className="px-5 py-8 text-center text-sm text-slate-400 sm:px-6">
-                      Is business ke liye abhi tak koi webhook event record nahi hua.
-                    </p>
-                  ) : (
-                    <ul className="divide-y divide-slate-100">
-                      {diagnostics.logs.map((log) => {
-                        const info = describeWebhookLog(log);
-                        return (
-                          <li key={log.id} className="px-5 py-4 sm:px-6">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span
-                                className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ${info.tone}`}
-                              >
-                                {info.label}
-                              </span>
-                              <span className="text-[11px] text-slate-400">
-                                {formatDateTime(log.createdAt)}
-                              </span>
-                            </div>
-                            <p className="mt-1.5 text-sm text-slate-600">
-                              {info.detail}
-                            </p>
-                            <p className="mt-1 text-[11px] text-slate-400">
-                              {log.phoneNumberId
-                                ? `Phone number ID: ${log.phoneNumberId}`
-                                : "Phone number ID: —"}
-                              {log.statusesSeen > 0
-                                ? ` · Status updates: ${log.statusesSeen}`
-                                : ""}
-                            </p>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </section>
-
-                <p className="px-1 text-xs leading-relaxed text-slate-400">
-                  Agar message bhejne ke baad bhi yahan koi naya event nahi
-                  aata, to Meta webhook deliver nahi kar raha — Meta App →
-                  WhatsApp → Configuration → Webhook check karo. Events 7 din
-                  baad automatically delete ho jate hain.
-                </p>
               </div>
             ) : null}
 
