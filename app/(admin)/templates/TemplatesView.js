@@ -162,7 +162,7 @@ export default function TemplatesView() {
                         rows={3}
                         value={bodyText}
                         onChange={(e) => setBodyText(e.target.value)}
-                        placeholder="Assalam-o-Alaikum {{1}}, ConnectFlow Dental Clinic mein {{2}} par special offer hai!"
+                        placeholder="Hello {{1}}, we have a special offer on {{2}} at ConnectFlow Dental Clinic. Book your appointment today!"
                         className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                     />
                 </div>
@@ -226,10 +226,10 @@ export default function TemplatesView() {
                                     <td className="px-4 py-3">
                                         <span
                                             className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${t.status === "APPROVED"
-                                                    ? "bg-emerald-100 text-emerald-700"
-                                                    : t.status === "REJECTED"
-                                                        ? "bg-red-100 text-red-700"
-                                                        : "bg-amber-100 text-amber-700"
+                                                ? "bg-emerald-100 text-emerald-700"
+                                                : t.status === "REJECTED"
+                                                    ? "bg-red-100 text-red-700"
+                                                    : "bg-amber-100 text-amber-700"
                                                 }`}
                                         >
                                             {t.status}

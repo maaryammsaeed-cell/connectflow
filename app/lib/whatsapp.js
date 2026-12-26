@@ -293,6 +293,13 @@ export async function sendWhatsAppText({ phoneNumberId, token, to, body }) {
 
   return { id: data?.messages?.[0]?.id || "" };
 }
+const HIDDEN_SAMPLE_PREFIXES = ["jaspers_market", "sample_"];
+
+function isHiddenSampleTemplate(name) {
+  const clean = String(name || "").toLowerCase();
+  return HIDDEN_SAMPLE_PREFIXES.some((prefix) => clean.startsWith(prefix));
+}
+
 // Meta se WABA ke approved message templates fetch karta hai
 export async function fetchWhatsAppTemplates({ wabaId, token }) {
   const url = `${graphBaseUrl()}/${encodeURIComponent(
@@ -307,7 +314,11 @@ export async function fetchWhatsAppTemplates({ wabaId, token }) {
 
   const list = Array.isArray(data?.data) ? data.data : [];
   return list
-    .filter((t) => String(t?.status).toUpperCase() === "APPROVED")
+    .filter(
+      (t) =>
+        String(t?.status).toUpperCase() === "APPROVED" &&
+        !isHiddenSampleTemplate(t?.name)
+    )
     .map((t) => {
       const bodyComp = (t.components || []).find((c) => c.type === "BODY");
       const bodyText = bodyComp?.text || "";
@@ -400,7 +411,9 @@ export async function fetchAllWhatsAppTemplates({ wabaId, token }) {
   );
 
   const list = Array.isArray(data?.data) ? data.data : [];
-  return list.map((t) => {
+  return list
+    .filter((t) => !isHiddenSampleTemplate(t?.name))
+    .map((t) => {
     const bodyComp = (t.components || []).find((c) => c.type === "BODY");
     return {
       name: t.name,
