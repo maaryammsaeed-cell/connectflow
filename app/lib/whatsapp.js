@@ -69,8 +69,8 @@ export function isWhatsAppConnected(business) {
   const b = business || {};
   return Boolean(
     b.whatsappConnected &&
-      b.whatsappPhoneNumberId &&
-      b.whatsappTokenEnc
+    b.whatsappPhoneNumberId &&
+    b.whatsappTokenEnc
   );
 }
 
@@ -287,6 +287,100 @@ export async function sendWhatsAppText({ phoneNumberId, token, to, body }) {
 
     const error = new Error(message);
     error.code = code;
+    error.status = res.status;
+    throw error;
+  }
+
+  return { id: data?.messages?.[0]?.id || "" };
+}
+// Meta se WABA ke approved message templates fetch karta hai
+export async function fetchWhatsAppTemplates({ wabaId, token }) {
+  const url = `${graphBaseUrl()}/${encodeURIComponent(
+    wabaId
+  )}/message_templates?fields=name,status,language,category,components&limit=100`;
+
+  const data = await metaFetch(
+    url,
+    { headers: { Authorization: `Bearer ${token}` } },
+    "Meta could not load message templates."
+  );
+
+  const list = Array.isArray(data?.data) ? data.data : [];
+  return list
+    .filter((t) => String(t?.status).toUpperCase() === "APPROVED")
+    .map((t) => {
+      const bodyComp = (t.components || []).find((c) => c.type === "BODY");
+      const bodyText = bodyComp?.text || "";
+      const varMatches = bodyText.match(/\{\{\d+\}\}/g) || [];
+      const uniqueVars = [...new Set(varMatches)].sort();
+      return {
+        name: t.name,
+        language: t.language || "en_US",
+        category: t.category || "MARKETING",
+        bodyText,
+        variableCount: uniqueVars.length,
+      };
+    });
+}
+
+// Meta Cloud API se approved template message bhejta hai
+export async function sendWhatsAppTemplate({
+  phoneNumberId,
+  token,
+  to,
+  templateName,
+  languageCode = "en_US",
+  bodyParams = [],
+}) {
+  const version = process.env.WHATSAPP_API_VERSION || "v23.0";
+  const url = `https://graph.facebook.com/${version}/${phoneNumberId}/messages`;
+
+  const payload = {
+    messaging_product: "whatsapp",
+    recipient_type: "individual",
+    to,
+    type: "template",
+    template: {
+      name: templateName,
+      language: { code: languageCode },
+    },
+  };
+
+  if (Array.isArray(bodyParams) && bodyParams.length > 0) {
+    payload.template.components = [
+      {
+        type: "body",
+        parameters: bodyParams.map((text) => ({
+          type: "text",
+          text: String(text ?? ""),
+        })),
+      },
+    ];
+  }
+
+  let res;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    throw new Error(
+      "Could not reach WhatsApp API. Check your internet connection and try again."
+    );
+  }
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const metaError = data?.error || {};
+    const error = new Error(
+      metaError.message || "WhatsApp could not send the template message."
+    );
+    error.code = metaError.code;
     error.status = res.status;
     throw error;
   }

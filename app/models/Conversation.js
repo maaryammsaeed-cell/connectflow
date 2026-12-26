@@ -49,6 +49,9 @@ const ConversationSchema = new mongoose.Schema(
     reminderCompletedAt: { type: Date, default: null },
 
     tags: { type: [String], default: [] },
+    // Broadcast / promotional messages opt-out (STOP)
+    marketingOptOut: { type: Boolean, default: false, index: true },
+    optOutAt: { type: Date, default: null },
   },
   { timestamps: true }
 );

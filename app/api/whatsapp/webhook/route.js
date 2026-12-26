@@ -1,3 +1,6 @@
+import Campaign from "@/app/models/Campaign";
+import CampaignRecipient from "@/app/models/CampaignRecipient";
+
 import { connectDB } from "@/app/lib/db";
 import Conversation from "@/app/models/Conversation";
 import Message from "@/app/models/Message";
@@ -297,7 +300,17 @@ async function saveIncomingMessage(businessId, message, contactNames) {
   conversation.lastMessageDirection = "in";
   conversation.unreadCount = (conversation.unreadCount || 0) + 1;
   if (conversation.status === "resolved") conversation.status = "open";
-
+  // Opt-out (STOP) aur Opt-in (START) detection
+  const normalizedCmd = body.trim().toUpperCase();
+  if (
+    ["STOP", "UNSUBSCRIBE", "STOP PROMOTIONS", "CANCEL"].includes(normalizedCmd)
+  ) {
+    conversation.marketingOptOut = true;
+    conversation.optOutAt = new Date();
+  } else if (["START", "SUBSCRIBE"].includes(normalizedCmd)) {
+    conversation.marketingOptOut = false;
+    conversation.optOutAt = null;
+  }
   await conversation.save();
 
   const created = await Message.create({
@@ -316,9 +329,58 @@ async function saveIncomingMessage(businessId, message, contactNames) {
 async function updateMessageStatus(businessId, status) {
   if (!status?.id || !STATUS_VALUES.includes(status.status)) return false;
 
+  const waMessageId = String(status.id);
+  const nextStatus = status.status;
+
   const result = await Message.updateOne(
-    { businessId, waMessageId: String(status.id) },
-    { $set: { status: status.status } }
+    { businessId, waMessageId },
+    { $set: { status: nextStatus } }
   );
-  return result.matchedCount > 0;
+
+  // Campaign recipient delivery report update
+  const recipient = await CampaignRecipient.findOne({
+    businessId,
+    waMessageId,
+  });
+
+  if (recipient) {
+    const update = { status: nextStatus };
+    if (nextStatus === "delivered" && !recipient.deliveredAt) {
+      update.deliveredAt = new Date();
+    }
+    if (nextStatus === "read" && !recipient.readAt) {
+      update.readAt = new Date();
+      if (!recipient.deliveredAt) update.deliveredAt = new Date();
+    }
+    if (nextStatus === "failed") {
+      update.error =
+        status?.errors?.[0]?.title ||
+        status?.errors?.[0]?.message ||
+        "Delivery failed";
+    }
+
+    await CampaignRecipient.updateOne({ _id: recipient._id }, { $set: update });
+
+    // Campaign summary counts recalculate
+    const counts = await CampaignRecipient.aggregate([
+      { $match: { campaignId: recipient.campaignId } },
+      { $group: { _id: "$status", count: { $sum: 1 } } },
+    ]);
+    const map = Object.fromEntries(counts.map((c) => [c._id, c.count]));
+    await Campaign.updateOne(
+      { _id: recipient.campaignId },
+      {
+        $set: {
+          "stats.pending": map.pending || 0,
+          "stats.sent": (map.sent || 0) + (map.delivered || 0) + (map.read || 0),
+          "stats.delivered": (map.delivered || 0) + (map.read || 0),
+          "stats.read": map.read || 0,
+          "stats.failed": map.failed || 0,
+          "stats.optedOut": map.opted_out || 0,
+        },
+      }
+    );
+  }
+
+  return result.matchedCount > 0 || Boolean(recipient);
 }

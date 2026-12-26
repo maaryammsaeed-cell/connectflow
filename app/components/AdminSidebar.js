@@ -9,6 +9,7 @@ const ADMIN_ITEMS = [
   { label: "Dashboard", href: "/dashboard", icon: "dashboard" },
   { label: "Inbox", href: "/inbox", icon: "inbox", badgeKey: "inbox" },
   { label: "Leads", href: "/leads", icon: "users" },
+  { label: "Campaigns", href: "/campaigns", icon: "campaign" },
   { label: "Pipeline", href: "/pipeline", icon: "pipeline" },
   { label: "Reminders", href: "/reminders", icon: "bell" },
   { label: "Team", href: "/team", icon: "team" },
@@ -43,6 +44,8 @@ const ICONS = {
     "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8",
   settings:
     "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15H2.9a2 2 0 1 1 0-4H3a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 5.2V5a2 2 0 1 1 4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 12h.1a2 2 0 1 1 0 4H21z",
+  campaign:
+    "M3 11l18-5v12L3 14v-3zm5 3v6a2 2 0 0 0 2 2h1",
 };
 
 function initials(name = "") {
@@ -77,11 +80,10 @@ export default function AdminSidebar({ user, counts = {} }) {
             href={item.href}
             onClick={() => setOpen(false)}
             aria-current={active ? "page" : undefined}
-            className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
-              active
-                ? "bg-admin-sidebar-active text-white shadow-sm"
-                : "text-admin-sidebar-muted hover:bg-admin-sidebar-hover hover:text-white"
-            }`}
+            className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${active
+              ? "bg-admin-sidebar-active text-white shadow-sm"
+              : "text-admin-sidebar-muted hover:bg-admin-sidebar-hover hover:text-white"
+              }`}
           >
             <svg
               viewBox="0 0 24 24"
