@@ -11,10 +11,7 @@ export async function GET() {
 
     const business = actor.business;
     if (!isWhatsAppConnected(business) || !business.whatsappWabaId) {
-        return jsonError(
-            "Connect WhatsApp (with WABA ID) in Settings first.",
-            409
-        );
+        return jsonOk({ templates: [] });
     }
 
     try {
