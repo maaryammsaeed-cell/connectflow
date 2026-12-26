@@ -1,4 +1,4 @@
-import crypto from "crypto";
+﻿import crypto from "crypto";
 import { connectDB } from "@/app/lib/db";
 import Business from "@/app/models/Business";
 
@@ -51,7 +51,7 @@ export function verifyWebhookSignature(rawBody, signatureHeader, appSecret) {
 // Webhook mein aane wale phone_number_id se Business (tenant) dhoondta hai.
 // Sirf wahi business match hota hai jisne ye Phone Number ID khud connect
 // kiya hai (verified + encrypted token ke saath). Koi env/first-admin
-// fallback nahi — warna messages ghalat tenant ke inbox mein ja sakte hain.
+// fallback nahi â€” warna messages ghalat tenant ke inbox mein ja sakte hain.
 export async function resolveBusinessForPhoneNumberId(phoneNumberId) {
   if (!phoneNumberId) return null;
 
@@ -74,7 +74,7 @@ export function isWhatsAppConnected(business) {
   );
 }
 
-// Client/UI ke liye safe WhatsApp status — token kabhi include nahi hota
+// Client/UI ke liye safe WhatsApp status â€” token kabhi include nahi hota
 export function publicWhatsAppStatus(business) {
   const b = business || {};
   return {
@@ -95,7 +95,7 @@ export function publicWhatsAppStatus(business) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Meta Graph API — connect/verify helpers (per-business)             */
+/*  Meta Graph API â€” connect/verify helpers (per-business)             */
 /* ------------------------------------------------------------------ */
 function graphBaseUrl() {
   const version = process.env.WHATSAPP_API_VERSION || "v23.0";
@@ -185,7 +185,7 @@ export async function verifyPhoneNumberBelongsToWaba({
 
   if (!match) {
     const error = new Error(
-      "This Phone Number ID does not belong to the given WhatsApp Business Account (WABA) ID. Check both IDs in Meta → API Setup."
+      "This Phone Number ID does not belong to the given WhatsApp Business Account (WABA) ID. Check both IDs in Meta â†’ API Setup."
     );
     error.status = 400;
     throw error;
@@ -277,10 +277,10 @@ export async function sendWhatsAppText({ phoneNumberId, token, to, body }) {
         "The 24-hour customer service window has passed. The customer must message you first before you can send a free-text reply.";
     } else if (code === 190) {
       message =
-        "WhatsApp access token is invalid or expired. Reconnect WhatsApp in Settings → WhatsApp Integration with a new permanent token.";
+        "WhatsApp access token is invalid or expired. Reconnect WhatsApp in Settings â†’ WhatsApp Integration with a new permanent token.";
     } else if (code === 131030) {
       message =
-        "This number is not in the Meta test number's allowed recipient list. Add and verify it in Meta → API Setup → To.";
+        "This number is not in the Meta test number's allowed recipient list. Add and verify it in Meta â†’ API Setup â†’ To.";
     } else if (code === 100) {
       message = `WhatsApp API rejected the request: ${message}`;
     }
@@ -292,202 +292,4 @@ export async function sendWhatsAppText({ phoneNumberId, token, to, body }) {
   }
 
   return { id: data?.messages?.[0]?.id || "" };
-}
-const HIDDEN_SAMPLE_PREFIXES = ["jaspers_market", "sample_"];
-
-function isHiddenSampleTemplate(name) {
-  const clean = String(name || "").toLowerCase();
-  return HIDDEN_SAMPLE_PREFIXES.some((prefix) => clean.startsWith(prefix));
-}
-
-// Meta se WABA ke approved message templates fetch karta hai
-export async function fetchWhatsAppTemplates({ wabaId, token }) {
-  const url = `${graphBaseUrl()}/${encodeURIComponent(
-    wabaId
-  )}/message_templates?fields=name,status,language,category,components&limit=100`;
-
-  const data = await metaFetch(
-    url,
-    { headers: { Authorization: `Bearer ${token}` } },
-    "Meta could not load message templates."
-  );
-
-  const list = Array.isArray(data?.data) ? data.data : [];
-  return list
-    .filter(
-      (t) =>
-        String(t?.status).toUpperCase() === "APPROVED" &&
-        !isHiddenSampleTemplate(t?.name)
-    )
-    .map((t) => {
-      const bodyComp = (t.components || []).find((c) => c.type === "BODY");
-      const bodyText = bodyComp?.text || "";
-      const varMatches = bodyText.match(/\{\{\d+\}\}/g) || [];
-      const uniqueVars = [...new Set(varMatches)].sort();
-      return {
-        name: t.name,
-        language: t.language || "en_US",
-        category: t.category || "MARKETING",
-        bodyText,
-        variableCount: uniqueVars.length,
-      };
-    });
-}
-
-// Meta Cloud API se approved template message bhejta hai
-export async function sendWhatsAppTemplate({
-  phoneNumberId,
-  token,
-  to,
-  templateName,
-  languageCode = "en_US",
-  bodyParams = [],
-}) {
-  const version = process.env.WHATSAPP_API_VERSION || "v23.0";
-  const url = `https://graph.facebook.com/${version}/${phoneNumberId}/messages`;
-
-  const payload = {
-    messaging_product: "whatsapp",
-    recipient_type: "individual",
-    to,
-    type: "template",
-    template: {
-      name: templateName,
-      language: { code: languageCode },
-    },
-  };
-
-  if (Array.isArray(bodyParams) && bodyParams.length > 0) {
-    payload.template.components = [
-      {
-        type: "body",
-        parameters: bodyParams.map((text) => ({
-          type: "text",
-          text: String(text ?? ""),
-        })),
-      },
-    ];
-  }
-
-  let res;
-  try {
-    res = await fetch(url, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(payload),
-    });
-  } catch {
-    throw new Error(
-      "Could not reach WhatsApp API. Check your internet connection and try again."
-    );
-  }
-
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const metaError = data?.error || {};
-    const error = new Error(
-      metaError.message || "WhatsApp could not send the template message."
-    );
-    error.code = metaError.code;
-    error.status = res.status;
-    throw error;
-  }
-
-  return { id: data?.messages?.[0]?.id || "" };
-}
-// Saare templates (APPROVED, PENDING, REJECTED) fetch karta hai
-export async function fetchAllWhatsAppTemplates({ wabaId, token }) {
-  const url = `${graphBaseUrl()}/${encodeURIComponent(
-    wabaId
-  )}/message_templates?fields=name,status,language,category,components&limit=100`;
-
-  const data = await metaFetch(
-    url,
-    { headers: { Authorization: `Bearer ${token}` } },
-    "Meta could not load message templates."
-  );
-
-  const list = Array.isArray(data?.data) ? data.data : [];
-  return list
-    .filter((t) => !isHiddenSampleTemplate(t?.name))
-    .map((t) => {
-    const bodyComp = (t.components || []).find((c) => c.type === "BODY");
-    return {
-      name: t.name,
-      status: String(t.status || "PENDING").toUpperCase(),
-      language: t.language || "en_US",
-      category: t.category || "MARKETING",
-      bodyText: bodyComp?.text || "",
-    };
-  });
-}
-
-// Meta par naya custom template create/submit karta hai
-export async function createWhatsAppTemplate({
-  wabaId,
-  token,
-  name,
-  category = "MARKETING",
-  language = "en_US",
-  bodyText,
-  sampleValues = [],
-}) {
-  const url = `${graphBaseUrl()}/${encodeURIComponent(
-    wabaId
-  )}/message_templates`;
-
-  const cleanName = String(name || "")
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9_]+/g, "_")
-    .replace(/^_+|_+$/g, "");
-
-  const bodyComponent = { type: "BODY", text: String(bodyText || "").trim() };
-
-  // Agar {{1}}, {{2}} variables hain to Meta ko sample values dena zaroori hai
-  const varMatches = bodyComponent.text.match(/\{\{\d+\}\}/g) || [];
-  const uniqueVars = [...new Set(varMatches)];
-  if (uniqueVars.length > 0) {
-    const samples = uniqueVars.map(
-      (_, i) => String(sampleValues[i] || `Sample ${i + 1}`)
-    );
-    bodyComponent.example = { body_text: [samples] };
-  }
-
-  return metaFetch(
-    url,
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        name: cleanName,
-        category,
-        language,
-        components: [bodyComponent],
-      }),
-    },
-    "Meta could not create this template."
-  );
-}
-
-// Meta se template delete karta hai
-export async function deleteWhatsAppTemplate({ wabaId, token, name }) {
-  const url = `${graphBaseUrl()}/${encodeURIComponent(
-    wabaId
-  )}/message_templates?name=${encodeURIComponent(name)}`;
-
-  return metaFetch(
-    url,
-    {
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${token}` },
-    },
-    "Meta could not delete this template."
-  );
 }
