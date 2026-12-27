@@ -325,95 +325,27 @@ export async function runInboundAutomation({
     const inHours = isWithinBusinessHours(settings, now);
     const away = settings.away || {};
 
-    // Away message (outside business hours, with cooldown)
+    // Away message — har us message par jaye jo business days/hours ke bahar aaye
     if (!inHours && away.enabled && away.text) {
-      const cooldownMs =
-        Math.max(1, Number(away.cooldownHours) || 12) * 60 * 60 * 1000;
-      const cutoff = new Date(now.getTime() - cooldownMs);
-
-      const claimed = await Conversation.findOneAndUpdate(
-        {
-          _id: fresh._id,
-          $or: [
-            { awayLastSentAt: null },
-            { awayLastSentAt: { $lte: cutoff } },
-          ],
-        },
-        { $set: { awayLastSentAt: now } },
-        { new: true }
-      );
-
-      if (!claimed) {
-        await writeLog(
-          business._id,
-          fresh._id,
-          "away",
-          "skipped",
-          `Away message already sent recently (cooldown ${Math.round(
-            cooldownMs / (60 * 60 * 1000)
-          )}h).`
-        );
-        return;
-      }
-
-      const sent = await sendReply({
+      await sendReply({
         business,
-        conversation: claimed,
+        conversation: fresh,
         text: away.text,
         type: "away",
       });
-
-      if (!sent) {
-        await Conversation.updateOne(
-          { _id: fresh._id, awayLastSentAt: now },
-          { $set: { awayLastSentAt: null } }
-        );
-      }
       return;
     }
 
-    // Keyword auto-reply — sirf business hours mein, aur welcome se pehle priority
+    // Keyword auto-reply — sirf business hours mein, har matching message par
     const matchedRule = matchKeyword(settings, inboundText);
     const rule = inHours ? matchedRule : null;
     if (rule) {
-      const ruleId = String(rule._id || rule.name || "rule");
-      const cutoff = new Date(now.getTime() - 15 * 1000);
-      const previousRuleId = fresh.lastKeywordRuleId || "";
-      const previousKeywordAt = fresh.lastKeywordAt || null;
-
-      const claimedKeyword = await Conversation.findOneAndUpdate(
-        {
-          _id: fresh._id,
-          $or: [
-            { lastKeywordRuleId: { $ne: ruleId } },
-            { lastKeywordAt: null },
-            { lastKeywordAt: { $lte: cutoff } },
-          ],
-        },
-        { $set: { lastKeywordRuleId: ruleId, lastKeywordAt: now } },
-        { new: true }
-      );
-
-      if (!claimedKeyword) return;
-
-      const sent = await sendReply({
+      await sendReply({
         business,
-        conversation: claimedKeyword,
+        conversation: fresh,
         text: rule.replyText,
         type: "keyword",
       });
-
-      if (!sent) {
-        await Conversation.updateOne(
-          { _id: fresh._id, lastKeywordRuleId: ruleId, lastKeywordAt: now },
-          {
-            $set: {
-              lastKeywordRuleId: previousRuleId,
-              lastKeywordAt: previousKeywordAt,
-            },
-          }
-        );
-      }
       return;
     }
 

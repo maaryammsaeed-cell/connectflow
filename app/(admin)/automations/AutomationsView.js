@@ -428,7 +428,7 @@ export default function AutomationsView({
 
         <Section
           title="Away message & business hours"
-          description="Send an away reply outside business hours (subject to cooldown)."
+          description="Send an away reply to every message received outside your business days/hours."
         >
           <Toggle
             checked={settings.away.enabled}
@@ -438,51 +438,27 @@ export default function AutomationsView({
             label="Send away message outside business hours"
           />
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label htmlFor="automation-timezone" className={labelClass}>
-                Timezone
-              </label>
-              <select
-                id="automation-timezone"
-                value={settings.timezone}
-                onChange={(event) => {
-                  clearFieldErrors("timezone");
-                  patch({ timezone: event.target.value });
-                }}
-                className={
-                  fieldErrors.timezone ? inputErrorClass : inputClass
-                }
-                aria-invalid={Boolean(fieldErrors.timezone) || undefined}
-              >
-                {timezoneOptions.map((zone) => (
-                  <option key={zone} value={zone}>
-                    {zone === "Asia/Karachi"
-                      ? "Asia/Karachi (Lahore)"
-                      : zone}
-                  </option>
-                ))}
-              </select>
-              <FieldError>{fieldErrors.timezone}</FieldError>
-            </div>
-            <div>
-              <label className={labelClass}>Away cooldown (hours)</label>
-              <input
-                type="number"
-                min="1"
-                max="72"
-                value={settings.away.cooldownHours}
-                onChange={(event) =>
-                  patch({
-                    away: {
-                      ...settings.away,
-                      cooldownHours: Number(event.target.value),
-                    },
-                  })
-                }
-                className={inputClass}
-              />
-            </div>
+          <div className="max-w-sm">
+            <label htmlFor="automation-timezone" className={labelClass}>
+              Timezone
+            </label>
+            <select
+              id="automation-timezone"
+              value={settings.timezone}
+              onChange={(event) => {
+                clearFieldErrors("timezone");
+                patch({ timezone: event.target.value });
+              }}
+              className={fieldErrors.timezone ? inputErrorClass : inputClass}
+              aria-invalid={Boolean(fieldErrors.timezone) || undefined}
+            >
+              {timezoneOptions.map((zone) => (
+                <option key={zone} value={zone}>
+                  {zone === "Asia/Karachi" ? "Asia/Karachi (Lahore)" : zone}
+                </option>
+              ))}
+            </select>
+            <FieldError>{fieldErrors.timezone}</FieldError>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
