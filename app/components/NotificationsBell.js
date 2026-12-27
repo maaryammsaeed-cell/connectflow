@@ -11,7 +11,9 @@ export default function NotificationsBell({
   initialNotifications = [],
   initialUnread = 0,
   canPush = false,
+  variant = "dark",
 }) {
+  const isLight = variant === "light";
   const router = useRouter();
   const containerRef = useRef(null);
   const [items, setItems] = useState(initialNotifications);
@@ -149,7 +151,11 @@ export default function NotificationsBell({
         aria-label={`Notifications${unread ? ` (${unread} unread)` : ""}`}
         aria-expanded={open}
         title="Notifications"
-        className="relative flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 text-white transition hover:bg-white/20"
+        className={
+          isLight
+            ? "relative flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
+            : "relative flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 text-white transition hover:bg-white/20"
+        }
       >
         <svg
           viewBox="0 0 24 24"
@@ -158,7 +164,7 @@ export default function NotificationsBell({
           strokeWidth="1.8"
           strokeLinecap="round"
           strokeLinejoin="round"
-          className="h-4 w-4"
+          className={isLight ? "h-[18px] w-[18px]" : "h-4 w-4"}
           aria-hidden="true"
         >
           <path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0" />
@@ -174,7 +180,7 @@ export default function NotificationsBell({
         <div
           role="dialog"
           aria-label="Notifications"
-          className="absolute right-0 z-50 mt-2 w-[min(23rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-slate-200 bg-white text-left text-slate-900 shadow-xl"
+          className="absolute right-0 z-50 mt-2 w-[min(23rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-slate-200 bg-white text-left text-slate-900 shadow-xl max-sm:fixed max-sm:inset-x-4 max-sm:top-20 max-sm:mt-0 max-sm:w-auto"
         >
           <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
             <p className="text-sm font-semibold text-slate-900">Notifications</p>

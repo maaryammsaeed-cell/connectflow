@@ -7,7 +7,8 @@
     "build": "next build --turbopack",
     "start": "next start",
     "lint": "eslint",
-    "migrate:businesses": "node scripts/migrate-businesses.mjs"
+    "migrate:businesses": "node scripts/migrate-businesses.mjs",
+    "backfill:stage-history": "node scripts/backfill-stage-history.mjs"
   },
   "dependencies": {
     "mongoose": "^9.13.2",

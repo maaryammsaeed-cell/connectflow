@@ -129,11 +129,15 @@ export default function HomePage() {
               >
                 Login
               </Link>
+              <a
+                href="/dashboard?demo=true"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-xl border border-emerald-50 px-6 py-3 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-100"
+              >
+                Try Demo Dashboard
+              </a>
             </div>
-
-            <p className="mt-5 text-xs text-slate-500">
-              No credit card · 2 minute setup · Meta official WhatsApp API
-            </p>
           </div>
 
           {/* Fake inbox preview */}

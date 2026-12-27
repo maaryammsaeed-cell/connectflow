@@ -143,6 +143,10 @@ export async function PATCH(request, { params }) {
   }
 
   Object.assign(conversation, update);
+  // Pass the acting admin/employee to the stage-history pre-save hook.
+  if ("stage" in update) {
+    conversation.$locals.stageActorId = actor.user._id;
+  }
   await conversation.save();
 
   // Appointment scheduled via stage change ("Appointment Set").

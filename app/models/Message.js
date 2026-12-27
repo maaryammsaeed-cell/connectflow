@@ -34,6 +34,7 @@ const MessageSchema = new mongoose.Schema(
 );
 
 MessageSchema.index({ conversationId: 1, createdAt: 1 });
+MessageSchema.index({ businessId: 1, createdAt: 1, direction: 1 });
 
 export default mongoose.models.Message ||
   mongoose.model("Message", MessageSchema);

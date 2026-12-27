@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import LogoutButton from "./LogoutButton";
 
 const ADMIN_ITEMS = [
@@ -62,6 +62,22 @@ function initials(name = "") {
 export default function AdminSidebar({ user, counts = {} }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open) return undefined;
+
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.addEventListener("keydown", onKeyDown);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
 
   const isEmployee = user?.role === "employee";
   const items = isEmployee ? EMPLOYEE_ITEMS : ADMIN_ITEMS;
@@ -177,7 +193,12 @@ export default function AdminSidebar({ user, counts = {} }) {
             className="fixed inset-0 z-40 bg-black/40 lg:hidden"
             onClick={() => setOpen(false)}
           />
-          <aside className="fixed inset-y-0 left-0 z-50 flex w-[264px] flex-col bg-admin-sidebar lg:hidden">
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigation menu"
+            className="fixed inset-y-0 left-0 z-50 flex w-[264px] flex-col bg-admin-sidebar lg:hidden"
+          >
             {brand}
             {nav}
             {footer}

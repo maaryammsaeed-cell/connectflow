@@ -19,7 +19,7 @@ function formatDate(value) {
   });
 }
 
-export default async function SettingsPage() {
+export default async function SettingsPage({ searchParams }) {
   const actor = await getActor();
   if (!actor) redirect("/login?next=/settings");
 
@@ -27,6 +27,10 @@ export default async function SettingsPage() {
   if (actor.isAdmin && !actor.user.onboardingComplete) {
     redirect("/onboarding");
   }
+
+  const params = (await searchParams) || {};
+  const initialTab =
+    actor.isAdmin && params.tab === "whatsapp" ? "whatsapp" : "";
 
   const admin = actor.owner;
   const business = actor.business || {};
@@ -90,6 +94,7 @@ export default async function SettingsPage() {
       account={account}
       initialNotificationPreferences={initialNotificationPreferences}
       canManage={actor.isAdmin}
+      initialTab={initialTab}
     />
   );
 }

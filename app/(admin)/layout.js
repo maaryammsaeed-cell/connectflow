@@ -3,6 +3,7 @@ import { serializeNotification } from "@/app/lib/notificationView";
 import Conversation from "@/app/models/Conversation";
 import Notification from "@/app/models/Notification";
 import AdminSidebar from "@/app/components/AdminSidebar";
+import AdminTopbar from "@/app/components/AdminTopbar";
 import EmployeeHeaderControls from "@/app/components/EmployeeHeaderControls";
 import NotificationsBell from "@/app/components/NotificationsBell";
 
@@ -56,8 +57,8 @@ export default async function AdminLayout({ children }) {
     <div className="min-h-screen bg-slate-50">
       <AdminSidebar user={user} counts={counts} />
       <div className="lg:pl-[264px]">
-        <header className="sticky top-0 z-30 flex h-14 items-center bg-emerald-700 px-4">
-          {isEmployee ? (
+        {isEmployee ? (
+          <header className="sticky top-0 z-30 flex h-14 items-center bg-emerald-700 px-4">
             <div className="flex w-full items-center justify-between gap-3">
               <p className="truncate text-[11px] font-semibold uppercase tracking-[0.18em] text-white/90">
                 Employee Panel (Staff View)
@@ -77,23 +78,14 @@ export default async function AdminLayout({ children }) {
                 />
               </div>
             </div>
-          ) : (
-            <div className="flex w-full items-center justify-between gap-3">
-              <p className="hidden text-[11px] font-semibold uppercase tracking-[0.18em] text-white/90 sm:block">
-                Business Admin Panel (Admin View)
-              </p>
-              <div className="ml-auto flex items-center gap-2">
-                {actor ? (
-                  <NotificationsBell
-                    initialNotifications={notifications}
-                    initialUnread={counts.notifications || 0}
-                    canPush={Boolean(actor.isAdmin)}
-                  />
-                ) : null}
-              </div>
-            </div>
-          )}
-        </header>
+          </header>
+        ) : (
+          <AdminTopbar
+            notifications={notifications}
+            unread={counts.notifications || 0}
+            canPush={Boolean(actor?.isAdmin)}
+          />
+        )}
         <main>{children}</main>
       </div>
     </div>

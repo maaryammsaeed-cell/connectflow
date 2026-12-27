@@ -349,6 +349,7 @@ export default function SettingsView({
   account,
   initialNotificationPreferences,
   canManage,
+  initialTab = "",
 }) {
   const router = useRouter();
 
@@ -397,7 +398,7 @@ export default function SettingsView({
       },
     ];
 
-  const [tab, setTab] = useState(tabs[0].id);
+  const [tab, setTab] = useState(initialTab || tabs[0].id);
   const [saved, setSaved] = useState(initialBusiness);
   const [form, setForm] = useState(initialBusiness);
   const [errors, setErrors] = useState({});
