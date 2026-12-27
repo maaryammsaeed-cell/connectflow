@@ -16,7 +16,7 @@ export default function AdminTopbar({
   }
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center bg-emerald-700 px-4">
+    <header className="sticky top-0 z-30 flex h-14 items-center bg-emerald-700 pl-14 pr-4 lg:pl-4">
       <div className="flex w-full items-center justify-between gap-3">
         <p className="hidden text-[11px] font-semibold uppercase tracking-[0.18em] text-white/90 sm:block">
           Business Admin Panel (Admin View)
