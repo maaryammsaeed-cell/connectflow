@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { AI_RANGE_KEYS } from "@/app/lib/aiConstants";
 import { formatClockInTimeZone } from "@/app/lib/dashboardRange";
 import AgentLeaderboard from "./AgentLeaderboard";
+import AiAssistant from "./AiAssistant";
 import ConversionFunnel from "./ConversionFunnel";
 import DashboardHeader from "./DashboardHeader";
 import MessagesVolumeChart from "./MessagesVolumeChart";
@@ -156,6 +158,13 @@ export default function DashboardView({
           </div>
 
           <div className="min-w-0 space-y-5">
+            {!isDemo ? (
+              <AiAssistant
+                defaultRange={
+                  AI_RANGE_KEYS.includes(range.key) ? range.key : "7d"
+                }
+              />
+            ) : null}
             <RecentNotifications
               initialNotifications={notifications}
               demo={isDemo}
