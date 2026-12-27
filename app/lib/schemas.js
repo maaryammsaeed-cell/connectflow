@@ -338,3 +338,61 @@ export const whatsappConnectSchema = z.object({
     .optional()
     .default(""),
 });
+
+/* ------------------------------------------------------------------ */
+/*  Notifications                                                      */
+/* ------------------------------------------------------------------ */
+
+const notificationChannelSchema = z.object({
+  inApp: z.boolean({ error: "In-app must be true or false." }),
+  email: z.boolean({ error: "Email must be true or false." }),
+  push: z.boolean({ error: "Browser push must be true or false." }),
+});
+
+export const notificationPreferencesSchema = z.object({
+  events: z.object({
+    lead_created: notificationChannelSchema,
+    appointment_scheduled: notificationChannelSchema,
+    urgent_inquiry: notificationChannelSchema,
+  }),
+  urgentKeywords: z
+    .array(
+      z
+        .string({ error: "Keywords must be text." })
+        .trim()
+        .max(40, { error: "Each keyword must be under 40 characters." })
+    )
+    .max(20, { error: "Maximum 20 urgent keywords allowed." })
+    .optional()
+    .default([]),
+});
+
+export const pushSubscribeSchema = z.object({
+  endpoint: z
+    .string({ error: "Push subscription is invalid." })
+    .trim()
+    .max(2000, { error: "Push subscription is too long." })
+    .refine((value) => /^https?:\/\//i.test(value), {
+      error: "Push subscription endpoint is invalid.",
+    }),
+  keys: z.object({
+    p256dh: z
+      .string({ error: "Push subscription keys are invalid." })
+      .trim()
+      .min(1, { error: "Push subscription keys are invalid." })
+      .max(300, { error: "Push subscription keys are invalid." }),
+    auth: z
+      .string({ error: "Push subscription keys are invalid." })
+      .trim()
+      .min(1, { error: "Push subscription keys are invalid." })
+      .max(100, { error: "Push subscription keys are invalid." }),
+  }),
+});
+
+export const pushUnsubscribeSchema = z.object({
+  endpoint: z
+    .string({ error: "Push subscription is invalid." })
+    .trim()
+    .min(1, { error: "Push subscription is invalid." })
+    .max(2000, { error: "Push subscription is too long." }),
+});

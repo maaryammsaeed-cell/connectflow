@@ -71,7 +71,7 @@ export default function EmployeeHeaderControls({
 
       <Link
         href="/inbox"
-        aria-label={`Notifications${unreadCount ? ` (${unreadCount} unread)` : ""}`}
+        aria-label={`Unread conversations${unreadCount ? ` (${unreadCount} unread)` : ""}`}
         title="Unread conversations"
         className="relative flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 text-white transition hover:bg-white/20"
       >

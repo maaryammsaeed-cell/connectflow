@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getActor } from "@/app/lib/access";
+import { getNotificationPreferences } from "@/app/lib/notifications";
 import { publicWhatsAppStatus } from "@/app/lib/whatsapp";
 import SettingsView from "./SettingsView";
 
@@ -77,12 +78,17 @@ export default async function SettingsPage() {
     joinedLabel: formatDate(user.createdAt) || "—",
   };
 
+  const initialNotificationPreferences = actor.isAdmin
+    ? await getNotificationPreferences(actor.businessId)
+    : null;
+
   return (
     <SettingsView
       initialBusiness={initialBusiness}
       initialWhatsapp={initialWhatsapp}
       workspace={workspace}
       account={account}
+      initialNotificationPreferences={initialNotificationPreferences}
       canManage={actor.isAdmin}
     />
   );

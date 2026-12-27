@@ -5,6 +5,11 @@ import {
   resolveAssigneeId,
 } from "@/app/lib/access";
 import { jsonError, jsonOk, readJson } from "@/app/lib/api";
+import {
+  notifyAppointmentFromStage,
+  notifyLeadAssigned,
+  notifyReminderScheduled,
+} from "@/app/lib/notifications";
 import Conversation from "@/app/models/Conversation";
 import Message from "@/app/models/Message";
 import { INBOX_STAGES } from "@/app/lib/inbox";
@@ -48,6 +53,15 @@ export async function PATCH(request, { params }) {
 
   const data = parsed.data;
   const update = {};
+
+  // Snapshot before saving so notifications only fire on real changes.
+  const previousStage = conversation.stage || "";
+  const previousReminderAt = conversation.reminderAt
+    ? new Date(conversation.reminderAt).getTime()
+    : null;
+  const previousAssignedToId = conversation.assignedToId
+    ? String(conversation.assignedToId)
+    : "";
 
   if ("stage" in data) {
     if (!INBOX_STAGES.includes(data.stage)) {
@@ -130,6 +144,47 @@ export async function PATCH(request, { params }) {
 
   Object.assign(conversation, update);
   await conversation.save();
+
+  // Appointment scheduled via stage change ("Appointment Set").
+  if (update.stage === "Appointment Set" && previousStage !== "Appointment Set") {
+    await notifyAppointmentFromStage({
+      business: actor.business,
+      conversation,
+      previousStage,
+    });
+  }
+
+  // Appointment/reminder scheduled via a new reminder date.
+  if (
+    "reminderAt" in data &&
+    update.reminderAt instanceof Date &&
+    (previousReminderAt === null ||
+      previousReminderAt !== update.reminderAt.getTime())
+  ) {
+    await notifyReminderScheduled({
+      business: actor.business,
+      conversation,
+      reminderAt: update.reminderAt,
+      reminderText:
+        "reminderText" in data ? update.reminderText : conversation.reminderText,
+      actorId: actor.user._id,
+    });
+  }
+
+  // Lead assigned / reassigned to an employee (in-app only for the employee).
+  if (
+    "assignedToId" in update &&
+    update.assignedToId &&
+    String(update.assignedToId) !== previousAssignedToId
+  ) {
+    await notifyLeadAssigned({
+      business: actor.business,
+      conversation,
+      employeeId: update.assignedToId,
+      actorId: actor.user._id,
+      dedupeSuffix: String(Date.now()),
+    });
+  }
 
   return jsonOk({
     conversation: { _id: String(conversation._id), ...update },

@@ -1,5 +1,6 @@
 import { getActor, resolveAssigneeId } from "@/app/lib/access";
 import { jsonError, jsonOk, readJson } from "@/app/lib/api";
+import { notifyLeadCreated } from "@/app/lib/notifications";
 import Conversation from "@/app/models/Conversation";
 import { INBOX_STAGES } from "@/app/lib/inbox";
 import { LEAD_SOURCES, phoneDigits } from "@/app/lib/leads";
@@ -87,6 +88,12 @@ export async function POST(request) {
     assignedToId,
     createdBy: actor.user._id,
     status: "open",
+  });
+
+  await notifyLeadCreated({
+    business: actor.business,
+    lead,
+    actorId: actor.user._id,
   });
 
   return jsonOk({

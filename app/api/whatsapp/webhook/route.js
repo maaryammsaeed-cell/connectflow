@@ -1,5 +1,9 @@
 import { connectDB } from "@/app/lib/db";
 import { runInboundAutomation } from "@/app/lib/automations";
+import {
+  notifyLeadCreated,
+  notifyUrgentInquiry,
+} from "@/app/lib/notifications";
 import Conversation from "@/app/models/Conversation";
 import Message from "@/app/models/Message";
 import WebhookLog from "@/app/models/WebhookLog";
@@ -126,6 +130,33 @@ export async function POST(request) {
       await runInboundAutomation(task);
     } catch (error) {
       console.error("[automations] failed:", error);
+    }
+
+    try {
+      // Reload to pick up assignment done by automation (round-robin).
+      let fresh = task.conversation;
+      try {
+        const reloaded = await Conversation.findById(
+          task.conversation._id
+        ).lean();
+        if (reloaded) fresh = reloaded;
+      } catch {
+        // fall back to the original conversation object
+      }
+
+      // Only a genuinely new conversation counts as a new lead.
+      if (task.isNewConversation) {
+        await notifyLeadCreated({ business: task.business, lead: fresh });
+      }
+
+      // Urgent keyword detection on inbound messages (deduped per day).
+      await notifyUrgentInquiry({
+        business: task.business,
+        conversation: fresh,
+        message: task.message,
+      });
+    } catch (error) {
+      console.error("[notifications] webhook event failed:", error?.message || error);
     }
   }
 

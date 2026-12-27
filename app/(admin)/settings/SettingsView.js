@@ -8,6 +8,12 @@ import {
   fieldInputClass,
   labelClass,
 } from "@/app/components/ui";
+import BrowserPushToggle from "@/app/components/BrowserPushToggle";
+import {
+  NOTIFICATION_CHANNELS,
+  NOTIFICATION_EVENTS,
+  defaultNotificationPreferences,
+} from "@/app/lib/notificationDefaults";
 
 const CATEGORIES = [
   "Clinic / Healthcare",
@@ -160,6 +166,8 @@ const ICON_PATHS = {
     "M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z",
   account:
     "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8",
+  notifications:
+    "M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0",
   shield: "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z",
   check: "M20 6L9 17l-5-5",
   close: "M18 6L6 18M6 6l12 12",
@@ -302,6 +310,19 @@ function SectionHeader({ icon, title, description, badge }) {
   );
 }
 
+function parseKeywords(value) {
+  const seen = new Set();
+  const out = [];
+  for (const part of String(value || "").split(/[,\n]/)) {
+    const keyword = part.trim().toLowerCase().slice(0, 40);
+    if (!keyword || seen.has(keyword)) continue;
+    seen.add(keyword);
+    out.push(keyword);
+    if (out.length >= 20) break;
+  }
+  return out;
+}
+
 function scrollToFirstError(errors) {
   const keys = Object.keys(errors || {}).filter((key) => errors[key]);
   if (keys.length === 0) return;
@@ -326,9 +347,13 @@ export default function SettingsView({
   initialWhatsapp,
   workspace,
   account,
+  initialNotificationPreferences,
   canManage,
 }) {
   const router = useRouter();
+
+  const initialPrefs =
+    initialNotificationPreferences || defaultNotificationPreferences();
 
   const tabs = canManage
     ? [
@@ -349,6 +374,12 @@ export default function SettingsView({
         label: "WhatsApp Integration",
         icon: "whatsapp",
         hint: "Business number",
+      },
+      {
+        id: "notifications",
+        label: "Notifications",
+        icon: "notifications",
+        hint: "Alerts & channels",
       },
       {
         id: "account",
@@ -387,6 +418,15 @@ export default function SettingsView({
   });
   const [connectingWa, setConnectingWa] = useState(false);
 
+  const [notifEvents, setNotifEvents] = useState(initialPrefs.events);
+  const [savedNotifEvents, setSavedNotifEvents] = useState(initialPrefs.events);
+  const [urgentInput, setUrgentInput] = useState(
+    (initialPrefs.urgentKeywords || []).join(", ")
+  );
+  const [savedUrgentInput, setSavedUrgentInput] = useState(
+    (initialPrefs.urgentKeywords || []).join(", ")
+  );
+
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(null), 4500);
@@ -402,6 +442,68 @@ export default function SettingsView({
   const whatsappDirty =
     String(whatsappInput || "").trim() !==
     String(whatsapp.number || "").trim();
+  const notificationsDirty =
+    JSON.stringify(notifEvents) !== JSON.stringify(savedNotifEvents) ||
+    JSON.stringify(parseKeywords(urgentInput)) !==
+      JSON.stringify(parseKeywords(savedUrgentInput));
+
+  function toggleChannel(eventKey, channel) {
+    setNotifEvents((prev) => ({
+      ...prev,
+      [eventKey]: {
+        ...(prev?.[eventKey] || {}),
+        [channel]: !prev?.[eventKey]?.[channel],
+      },
+    }));
+  }
+
+  async function saveNotifications(event) {
+    event.preventDefault();
+    if (savingSection) return;
+    setSavingSection("notifications");
+    setErrors({});
+    setNotice(null);
+
+    try {
+      const response = await fetch("/api/notifications/preferences", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          events: notifEvents,
+          urgentKeywords: parseKeywords(urgentInput),
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok || !data.ok) {
+        setErrors(data.errors || {});
+        setNotice({
+          tone: "error",
+          text: data.error || "Could not save notification settings.",
+        });
+        return;
+      }
+
+      const prefs = data.preferences || {
+        events: notifEvents,
+        urgentKeywords: parseKeywords(urgentInput),
+      };
+      setNotifEvents(prefs.events);
+      setSavedNotifEvents(prefs.events);
+      const savedKeywords = (prefs.urgentKeywords || []).join(", ");
+      setUrgentInput(savedKeywords);
+      setSavedUrgentInput(savedKeywords);
+      setNotice({ tone: "ok", text: "Notification settings saved." });
+      router.refresh();
+    } catch {
+      setNotice({
+        tone: "error",
+        text: "Network error. Please check your connection and try again.",
+      });
+    } finally {
+      setSavingSection("");
+    }
+  }
 
   function update(field, value) {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -1471,6 +1573,131 @@ export default function SettingsView({
                   </div>
                 </section>
               </div>
+            ) : null}
+
+            {tab === "notifications" && canManage ? (
+              <form
+                onSubmit={saveNotifications}
+                noValidate
+                className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+              >
+                <SectionHeader
+                  icon="notifications"
+                  title="Notification preferences"
+                  description="Choose which events trigger in-app, email, and browser push notifications. Each channel can be enabled or disabled independently."
+                />
+
+                <div className="space-y-8 px-5 py-6 sm:px-6">
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[560px] text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-400">
+                          <th className="pb-3 pr-4 font-semibold">Event</th>
+                          {NOTIFICATION_CHANNELS.map((channel) => (
+                            <th
+                              key={channel.key}
+                              className="w-28 pb-3 text-center font-semibold"
+                            >
+                              {channel.label}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {NOTIFICATION_EVENTS.map((eventItem) => (
+                          <tr key={eventItem.key}>
+                            <td className="py-4 pr-4 align-top">
+                              <p className="font-semibold text-slate-800">
+                                {eventItem.label}
+                              </p>
+                              <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
+                                {eventItem.description}
+                              </p>
+                            </td>
+                            {NOTIFICATION_CHANNELS.map((channel) => {
+                              const checked = Boolean(
+                                notifEvents?.[eventItem.key]?.[channel.key]
+                              );
+                              return (
+                                <td
+                                  key={channel.key}
+                                  className="py-4 text-center align-middle"
+                                >
+                                  <button
+                                    type="button"
+                                    role="switch"
+                                    aria-checked={checked}
+                                    aria-label={`${eventItem.label} — ${channel.label}`}
+                                    onClick={() =>
+                                      toggleChannel(eventItem.key, channel.key)
+                                    }
+                                    className={`inline-flex h-6 w-11 items-center rounded-full p-0.5 transition ${
+                                      checked ? "bg-emerald-600" : "bg-slate-200"
+                                    }`}
+                                  >
+                                    <span
+                                      className={`h-5 w-5 rounded-full bg-white shadow transition ${
+                                        checked ? "translate-x-5" : "translate-x-0"
+                                      }`}
+                                    />
+                                  </button>
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <Field
+                    id="urgentKeywords"
+                    label="Urgent inquiry keywords"
+                    error={errors.urgentKeywords}
+                    hint="Comma-separated words or short phrases. Incoming WhatsApp messages containing any of these trigger an urgent inquiry notification."
+                  >
+                    <input
+                      id="urgentKeywords"
+                      value={urgentInput}
+                      onChange={(event) => setUrgentInput(event.target.value)}
+                      className={fieldInputClass(Boolean(errors.urgentKeywords))}
+                      placeholder="urgent, emergency, asap"
+                    />
+                  </Field>
+
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                    <p className="text-sm font-semibold text-slate-800">
+                      Browser push notifications (this device)
+                    </p>
+                    <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
+                      Browser permission is asked when you turn this on. You can
+                      enable or disable it for each device independently.
+                    </p>
+                    <div className="mt-3">
+                      <BrowserPushToggle />
+                    </div>
+                  </div>
+
+                  <p className="text-xs leading-relaxed text-slate-500">
+                    Incoming and outgoing WhatsApp messages never trigger email
+                    notifications on their own. Only new leads, scheduled
+                    appointments or reminders, and urgent inquiries use the
+                    channels above. Employees receive in-app notifications only
+                    for their assigned leads and reminders.
+                  </p>
+                </div>
+
+                <SaveBar
+                  dirty={notificationsDirty}
+                  saving={savingSection === "notifications"}
+                  savedLabel="Notification settings saved"
+                  onReset={() => {
+                    setNotifEvents(savedNotifEvents);
+                    setUrgentInput(savedUrgentInput);
+                    setErrors({});
+                  }}
+                />
+              </form>
             ) : null}
 
             {tab === "account" ? (
