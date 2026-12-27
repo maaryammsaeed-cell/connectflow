@@ -8,17 +8,22 @@ export default function PasswordInput({
   value,
   onChange,
   onBlur,
+  onFocus,
+  onPointerDown,
   placeholder = "Enter your password",
   autoComplete = "current-password",
   minLength,
   invalid = false,
   describedBy,
+  readOnly = false,
+  inputRef,
 }) {
   const [visible, setVisible] = useState(false);
 
   return (
     <div className="relative">
       <input
+        ref={inputRef}
         id={id}
         name={id}
         type={visible ? "text" : "password"}
@@ -26,9 +31,12 @@ export default function PasswordInput({
         value={value}
         onChange={onChange}
         onBlur={onBlur}
+        onFocus={onFocus}
+        onPointerDown={onPointerDown}
         placeholder={placeholder}
         autoComplete={autoComplete}
         minLength={minLength}
+        readOnly={readOnly}
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
         required

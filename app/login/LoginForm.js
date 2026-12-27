@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -19,6 +19,46 @@ export default function LoginForm({ nextPath = "/dashboard", notice = "" }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  // Browser ke saved credentials page load par auto-fill hote hain.
+  // Inputs ko pehle read-only rakhte hain aur autofilled values clear karte
+  // hain, taake login page hamesha khali dikhe.
+  const [fieldsLocked, setFieldsLocked] = useState(true);
+  const interactedRef = useRef(false);
+  const emailRef = useRef(null);
+  const passwordRef = useRef(null);
+
+  function unlockFields() {
+    if (interactedRef.current) return;
+    interactedRef.current = true;
+
+    // Koi autofilled value pehle hi aa chuki ho to hata do
+    if (emailRef.current && !email) emailRef.current.value = "";
+    if (passwordRef.current && !password) passwordRef.current.value = "";
+
+    setFieldsLocked(false);
+  }
+
+  useEffect(() => {
+    function clearAutofill() {
+      if (interactedRef.current) return;
+      if (emailRef.current && emailRef.current.value) {
+        emailRef.current.value = "";
+      }
+      if (passwordRef.current && passwordRef.current.value) {
+        passwordRef.current.value = "";
+      }
+    }
+
+    clearAutofill();
+    const timer = setInterval(clearAutofill, 200);
+    const stop = setTimeout(() => clearInterval(timer), 3000);
+
+    return () => {
+      clearInterval(timer);
+      clearTimeout(stop);
+    };
+  }, []);
 
   async function onSubmit(event) {
     event.preventDefault();
@@ -61,7 +101,12 @@ export default function LoginForm({ nextPath = "/dashboard", notice = "" }) {
 
   return (
     <>
-      <form onSubmit={onSubmit} className="mt-8 space-y-4" noValidate>
+      <form
+        onSubmit={onSubmit}
+        className="mt-8 space-y-4"
+        autoComplete="off"
+        noValidate
+      >
         {notice ? (
           <div
             role="status"
@@ -77,16 +122,22 @@ export default function LoginForm({ nextPath = "/dashboard", notice = "" }) {
             Email
           </label>
           <input
+            ref={emailRef}
             id="email"
             name="email"
             type="email"
             className={inputClass}
             value={email}
-            onChange={(event) => setEmail(event.target.value)}
+            onChange={(event) => {
+              interactedRef.current = true;
+              setEmail(event.target.value);
+            }}
+            onFocus={unlockFields}
+            onPointerDown={unlockFields}
             placeholder="you@company.com"
-            autoComplete="email"
+            autoComplete="off"
             inputMode="email"
-            autoFocus
+            readOnly={fieldsLocked}
             required
           />
         </div>
@@ -108,9 +159,16 @@ export default function LoginForm({ nextPath = "/dashboard", notice = "" }) {
           </div>
           <PasswordInput
             id="password"
+            inputRef={passwordRef}
             value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            autoComplete="current-password"
+            onChange={(event) => {
+              interactedRef.current = true;
+              setPassword(event.target.value);
+            }}
+            onFocus={unlockFields}
+            onPointerDown={unlockFields}
+            readOnly={fieldsLocked}
+            autoComplete={fieldsLocked ? "off" : "current-password"}
           />
         </div>
 
