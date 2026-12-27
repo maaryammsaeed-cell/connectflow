@@ -73,7 +73,8 @@ export default function DashboardHeader({
   }, []);
 
   function navigateWithParams(params) {
-    const nextParams = isDemo ? { ...params, demo: "true" } : params;
+    const nextParams =
+      isDemo && pathname !== "/demo" ? { ...params, demo: "true" } : params;
     const query = new URLSearchParams(nextParams).toString();
     setRangeError("");
     setRangeOpen(false);
@@ -186,6 +187,7 @@ export default function DashboardHeader({
             initialUnread={unreadCount}
             canPush={canPush}
             variant="light"
+            demo={isDemo}
           />
 
           <button
@@ -357,7 +359,7 @@ export default function DashboardHeader({
               </div>
               <div className="p-1.5">
                 <Link
-                  href="/settings"
+                  href={isDemo ? "/demo/settings" : "/settings"}
                   onClick={() => setProfileOpen(false)}
                   role="menuitem"
                   className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] font-medium text-slate-700 transition hover:bg-slate-50"
@@ -365,16 +367,28 @@ export default function DashboardHeader({
                   <Icon name="settings" className="h-4 w-4 text-slate-400" />
                   Settings
                 </Link>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={handleLogout}
-                  disabled={loggingOut}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] font-medium text-rose-600 transition hover:bg-rose-50 disabled:opacity-60"
-                >
-                  <Icon name="logout" className="h-4 w-4" />
-                  {loggingOut ? "Logging out..." : "Log out"}
-                </button>
+                {isDemo ? (
+                  <Link
+                    href="/"
+                    onClick={() => setProfileOpen(false)}
+                    role="menuitem"
+                    className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] font-medium text-rose-600 transition hover:bg-rose-50"
+                  >
+                    <Icon name="logout" className="h-4 w-4" />
+                    Exit demo
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={handleLogout}
+                    disabled={loggingOut}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] font-medium text-rose-600 transition hover:bg-rose-50 disabled:opacity-60"
+                  >
+                    <Icon name="logout" className="h-4 w-4" />
+                    {loggingOut ? "Logging out..." : "Log out"}
+                  </button>
+                )}
               </div>
             </div>
           ) : null}

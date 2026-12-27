@@ -59,9 +59,29 @@ function initials(name = "") {
   );
 }
 
-export default function AdminSidebar({ user, counts = {} }) {
+export default function AdminSidebar({
+  user,
+  counts = {},
+  basePath = "",
+  demoMode = false,
+}) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+
+  function hrefFor(item) {
+    if (!basePath) return item.href;
+    if (item.href === "/dashboard") return basePath;
+    return `${basePath}${item.href}`;
+  }
+
+  function isActive(item, href) {
+    if (item.href === "/dashboard") {
+      return basePath
+        ? pathname === basePath
+        : pathname === href || pathname.startsWith(`${href}/`);
+    }
+    return pathname === href || pathname.startsWith(`${href}/`);
+  }
 
   useEffect(() => {
     if (!open) return undefined;
@@ -85,14 +105,14 @@ export default function AdminSidebar({ user, counts = {} }) {
   const nav = (
     <nav className="flex-1 space-y-1 overflow-y-auto px-3 pb-4">
       {items.map((item) => {
-        const active =
-          pathname === item.href || pathname.startsWith(item.href + "/");
+        const href = hrefFor(item);
+        const active = isActive(item, href);
         const badge = item.badgeKey ? counts[item.badgeKey] : 0;
 
         return (
           <Link
             key={item.href}
-            href={item.href}
+            href={href}
             onClick={() => setOpen(false)}
             aria-current={active ? "page" : undefined}
             className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${active
@@ -150,10 +170,20 @@ export default function AdminSidebar({ user, counts = {} }) {
           {user?.name || "Admin"}
         </span>
         <span className="block text-[11px] text-admin-sidebar-muted">
-          {isEmployee ? "Employee" : "Admin"}
+          {demoMode ? "Demo visitor" : isEmployee ? "Employee" : "Admin"}
         </span>
       </span>
-      <LogoutButton />
+      {demoMode ? (
+        <Link
+          href="/"
+          title="Exit demo"
+          className="rounded-lg border border-white/15 px-2.5 py-1.5 text-[11px] font-semibold text-white/80 transition hover:bg-white/10 hover:text-white"
+        >
+          Exit
+        </Link>
+      ) : (
+        <LogoutButton />
+      )}
     </div>
   );
 

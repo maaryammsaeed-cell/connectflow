@@ -12,6 +12,7 @@ export default function NotificationsBell({
   initialUnread = 0,
   canPush = false,
   variant = "dark",
+  demo = false,
 }) {
   const isLight = variant === "light";
   const router = useRouter();
@@ -22,6 +23,7 @@ export default function NotificationsBell({
   const [loadingAll, setLoadingAll] = useState(false);
 
   const load = useCallback(async () => {
+    if (demo) return;
     try {
       const response = await fetch("/api/notifications?limit=20", {
         cache: "no-store",
@@ -33,9 +35,11 @@ export default function NotificationsBell({
     } catch {
       // Keep the last known list on network errors.
     }
-  }, []);
+  }, [demo]);
 
   useEffect(() => {
+    if (demo) return undefined;
+
     load();
     const timer = setInterval(() => {
       if (typeof document === "undefined" || document.visibilityState !== "hidden") {
@@ -56,7 +60,7 @@ export default function NotificationsBell({
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", onFocus);
     };
-  }, [load]);
+  }, [demo, load]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -80,6 +84,20 @@ export default function NotificationsBell({
 
   async function handleOpenNotification(item) {
     setOpen(false);
+
+    if (demo) {
+      if (!item.readAt) {
+        setItems((prev) =>
+          prev.map((entry) =>
+            entry.id === item.id
+              ? { ...entry, readAt: new Date().toISOString() }
+              : entry
+          )
+        );
+        setUnread((prev) => Math.max(0, prev - 1));
+      }
+      return;
+    }
 
     if (!item.readAt) {
       setItems((prev) =>
@@ -115,11 +133,20 @@ export default function NotificationsBell({
 
   async function markAllRead() {
     if (unread === 0 || loadingAll) return;
+
+    const now = new Date().toISOString();
+    if (demo) {
+      setItems((prev) =>
+        prev.map((item) => ({ ...item, readAt: item.readAt || now }))
+      );
+      setUnread(0);
+      return;
+    }
+
     setLoadingAll(true);
 
     const previousItems = items;
     const previousUnread = unread;
-    const now = new Date().toISOString();
     setItems((prev) => prev.map((item) => ({ ...item, readAt: item.readAt || now })));
     setUnread(0);
 
@@ -146,7 +173,7 @@ export default function NotificationsBell({
         type="button"
         onClick={() => {
           setOpen((value) => !value);
-          if (!open) load();
+          if (!open && !demo) load();
         }}
         aria-label={`Notifications${unread ? ` (${unread} unread)` : ""}`}
         aria-expanded={open}

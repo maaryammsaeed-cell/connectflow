@@ -2,13 +2,6 @@ import { redirect } from "next/navigation";
 import { getActor } from "@/app/lib/access";
 import { getDashboardData } from "@/app/lib/dashboardData";
 import { resolveDashboardRange } from "@/app/lib/dashboardRange";
-import {
-  DEMO_TIME_ZONE,
-  DEMO_USER,
-  buildDemoDashboardData,
-  buildDemoNotifications,
-  buildDemoWhatsApp,
-} from "@/app/lib/demoDashboard";
 import { serializeNotification } from "@/app/lib/notificationView";
 import { publicWhatsAppStatus } from "@/app/lib/whatsapp";
 import Notification from "@/app/models/Notification";
@@ -21,31 +14,6 @@ export const metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage({ searchParams }) {
-  // Next.js 15 passes searchParams as a Promise — await it before reading.
-  const params = (await searchParams) || {};
-  const isDemo = params.demo === "true";
-  const now = new Date();
-
-  // Public demo mode: hardcoded sample data only. No auth, no database reads.
-  if (isDemo) {
-    const range = resolveDashboardRange(params, DEMO_TIME_ZONE, now);
-    const demoNotifications = buildDemoNotifications(now);
-
-    return (
-      <DashboardView
-        isDemo
-        user={DEMO_USER}
-        notifications={demoNotifications}
-        unreadCount={demoNotifications.filter((item) => !item.readAt).length}
-        canPush={false}
-        whatsapp={buildDemoWhatsApp(now)}
-        range={range}
-        data={buildDemoDashboardData(range, now)}
-        year={now.getFullYear()}
-      />
-    );
-  }
-
   const actor = await getActor();
   if (!actor) {
     redirect("/login?next=/dashboard");
@@ -62,7 +30,10 @@ export default async function DashboardPage({ searchParams }) {
     redirect("/onboarding");
   }
 
+  // Next.js 15 passes searchParams as a Promise — await it before reading.
+  const params = (await searchParams) || {};
   const timeZone = actor.business?.timezone || "Asia/Karachi";
+  const now = new Date();
   const range = resolveDashboardRange(params, timeZone, now);
 
   const notificationScope = {
@@ -88,7 +59,6 @@ export default async function DashboardPage({ searchParams }) {
 
   return (
     <DashboardView
-      isDemo={false}
       user={{
         name: user.name,
         email: user.email,

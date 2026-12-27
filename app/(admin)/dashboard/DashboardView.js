@@ -160,8 +160,15 @@ export default function DashboardView({
               initialNotifications={notifications}
               demo={isDemo}
             />
-            <WhatsAppStatusCard whatsapp={whatsapp} timeZone={range.timeZone} />
-            <TodaysReminders initialReminders={data?.reminders || []} />
+            <WhatsAppStatusCard
+              whatsapp={whatsapp}
+              timeZone={range.timeZone}
+              isDemo={isDemo}
+            />
+            <TodaysReminders
+              initialReminders={data?.reminders || []}
+              isDemo={isDemo}
+            />
           </div>
         </div>
 

@@ -12,7 +12,10 @@ function getReminderKey(reminder, index) {
   );
 }
 
-export default function TodaysReminders({ initialReminders = [] }) {
+export default function TodaysReminders({
+  initialReminders = [],
+  isDemo = false,
+}) {
   const [items, setItems] = useState(initialReminders);
   const [pending, setPending] = useState({});
   const [error, setError] = useState("");
@@ -71,7 +74,7 @@ export default function TodaysReminders({ initialReminders = [] }) {
           </p>
         </div>
         <Link
-          href="/reminders"
+          href={isDemo ? "/demo/reminders" : "/reminders"}
           className="inline-flex shrink-0 items-center gap-0.5 text-[12px] font-semibold text-emerald-700 transition hover:text-emerald-800"
         >
           View all

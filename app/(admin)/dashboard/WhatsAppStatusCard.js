@@ -21,8 +21,15 @@ function formatConnectedDate(value, timeZone) {
   }
 }
 
-export default function WhatsAppStatusCard({ whatsapp = {}, timeZone }) {
+export default function WhatsAppStatusCard({
+  whatsapp = {},
+  timeZone,
+  isDemo = false,
+}) {
   const connected = Boolean(whatsapp.connected);
+  const manageHref = isDemo
+    ? "/demo/settings?tab=whatsapp"
+    : "/settings?tab=whatsapp";
   const displayNumber =
     whatsapp.displayPhoneNumber || whatsapp.number || "WhatsApp number";
   const connectedLabel = connected
@@ -97,7 +104,7 @@ export default function WhatsAppStatusCard({ whatsapp = {}, timeZone }) {
       </div>
 
       <Link
-        href="/settings?tab=whatsapp"
+        href={manageHref}
         className={`mt-4 inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl px-3.5 text-[12.5px] font-semibold transition ${
           connected
             ? "border border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
