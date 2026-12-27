@@ -54,7 +54,7 @@ const CAPABILITIES = [
   },
   {
     icon: "message",
-    tone: "bg-teal-50 text-teal-700 ring-teal-100",
+    tone: "bg-emerald-50 text-emerald-700 ring-emerald-100",
     title: "Conversations",
     text: "Recent WhatsApp messages for any lead",
   },
@@ -236,13 +236,13 @@ export default function AiAssistantView({
     <div className="min-h-[calc(100vh-3.5rem)] bg-slate-50/80">
       <div className="mx-auto max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8">
         {/* Hero */}
-        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-700 via-emerald-600 to-teal-600 px-6 py-7 text-white shadow-[0_18px_45px_-24px_rgba(5,150,105,0.65)] sm:px-8 sm:py-8">
+        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-admin-sidebar via-admin-sidebar to-admin-sidebar-active px-6 py-7 text-white shadow-[0_18px_45px_-24px_rgba(10,58,42,0.7)] sm:px-8 sm:py-8">
           <div
-            className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-white/10 blur-2xl"
+            className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-white/[0.07] blur-2xl"
             aria-hidden="true"
           />
           <div
-            className="pointer-events-none absolute -bottom-28 left-1/3 h-56 w-56 rounded-full bg-emerald-300/20 blur-3xl"
+            className="pointer-events-none absolute -bottom-28 left-1/3 h-56 w-56 rounded-full bg-emerald-300/10 blur-3xl"
             aria-hidden="true"
           />
           <div className="relative flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
@@ -254,7 +254,7 @@ export default function AiAssistantView({
               <h1 className="mt-4 text-[30px] font-bold leading-tight tracking-tight sm:text-[34px]">
                 Ask AI
               </h1>
-              <p className="mt-2 max-w-xl text-[13.5px] leading-relaxed text-emerald-50/90">
+              <p className="mt-2 max-w-xl text-[13.5px] leading-relaxed text-white/80">
                 Ask questions about {businessName} and get answers from your
                 live workspace data — leads, reminders, messages, and team
                 performance.
@@ -351,7 +351,7 @@ export default function AiAssistantView({
                   {messages.map((message) =>
                     message.role === "user" ? (
                       <div key={message.id} className="flex justify-end">
-                        <div className="max-w-[88%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-emerald-600 px-4 py-2.5 text-[13px] leading-relaxed text-white shadow-sm sm:max-w-[78%]">
+                        <div className="max-w-[88%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-admin-sidebar-active px-4 py-2.5 text-[13px] leading-relaxed text-white shadow-sm sm:max-w-[78%]">
                           {message.text}
                         </div>
                       </div>
@@ -460,7 +460,7 @@ export default function AiAssistantView({
                         type="button"
                         onClick={() => ask(suggestion.question)}
                         disabled={loading}
-                        className="group flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-3.5 text-left transition hover:-translate-y-0.5 hover:border-emerald-300 hover:bg-emerald-50/40 hover:shadow-[0_10px_24px_-18px_rgba(5,150,105,0.65)] focus:outline-none focus:ring-2 focus:ring-emerald-200 disabled:cursor-not-allowed disabled:opacity-60"
+                        className="group flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-3.5 text-left transition hover:-translate-y-0.5 hover:border-emerald-300 hover:bg-emerald-50/40 hover:shadow-[0_10px_24px_-18px_rgba(10,58,42,0.45)] focus:outline-none focus:ring-2 focus:ring-emerald-200 disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         <span
                           className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ring-1 ${suggestion.tone}`}
@@ -491,7 +491,7 @@ export default function AiAssistantView({
 
             <div className="border-t border-slate-100 bg-white px-4 pb-4 pt-3 sm:px-5">
               <form onSubmit={handleSubmit}>
-                <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-2 transition focus-within:border-emerald-400 focus-within:bg-white focus-within:ring-2 focus-within:ring-emerald-100">
+                <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-2 transition focus-within:border-admin-sidebar-active focus-within:bg-white focus-within:ring-2 focus-within:ring-emerald-100">
                   <label
                     htmlFor="ai-assistant-question"
                     className="sr-only"
@@ -525,7 +525,7 @@ export default function AiAssistantView({
                     <button
                       type="submit"
                       disabled={loading || !question.trim()}
-                      className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-[12.5px] font-semibold text-white shadow-sm transition hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-200 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-admin-sidebar-active px-4 text-[12.5px] font-semibold text-white shadow-sm transition hover:bg-admin-sidebar focus:outline-none focus:ring-2 focus:ring-emerald-200 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <Icon name="send" className="h-3.5 w-3.5" />
                       {loading ? "Asking..." : "Ask"}
@@ -569,7 +569,7 @@ export default function AiAssistantView({
               <div className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50/70 px-3 py-2 text-[11.5px] font-medium text-emerald-800">
                 <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-admin-sidebar-active" />
                 </span>
                 <span className="min-w-0 truncate">
                   Live data{todayLabel ? ` · ${todayLabel}` : ""}
@@ -632,7 +632,7 @@ export default function AiAssistantView({
                           ? "bg-rose-500"
                           : quotaLow
                             ? "bg-amber-500"
-                            : "bg-emerald-500"
+                            : "bg-admin-sidebar-active"
                       }`}
                       style={{ width: `${quotaPct}%` }}
                     />
