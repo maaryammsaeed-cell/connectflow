@@ -32,7 +32,7 @@ export default function FinalCtaAndFooter() {
                                     Start free trial →
                                 </Link>
                                 <Link
-                                    href="/signup"
+                                    href="/demo"
                                     className="rounded-xl border border-emerald-400/30 bg-white/5 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-500/10"
                                 >
                                     Book a demo

@@ -171,16 +171,15 @@ export default function Hero3D() {
                             Start free trial
                             <span className="transition group-hover:translate-x-0.5">→</span>
                         </Link>
-                        <button
-                            type="button"
-                            onClick={() => setDemoOpen(true)}
+                        <Link
+                            href="/demo"
                             className="inline-flex items-center gap-2 rounded-xl border border-emerald-400/25 bg-white/5 px-5 py-3.5 text-sm font-semibold text-white backdrop-blur transition hover:border-emerald-400/50 hover:bg-emerald-500/10"
                         >
                             <span className="flex h-5 w-5 items-center justify-center rounded-full border border-emerald-400/60 text-[10px] text-emerald-300">
                                 ▶
                             </span>
                             Watch demo
-                        </button>
+                        </Link>
                     </div>
 
                     <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-emerald-100/60">
@@ -249,8 +248,8 @@ export default function Hero3D() {
                                                 type="button"
                                                 onClick={() => setActiveId(item.id)}
                                                 className={`flex w-full items-start gap-2.5 rounded-xl p-2 text-left transition ${active
-                                                        ? "border border-emerald-400/35 bg-emerald-500/15"
-                                                        : "border border-transparent hover:bg-white/5"
+                                                    ? "border border-emerald-400/35 bg-emerald-500/15"
+                                                    : "border border-transparent hover:bg-white/5"
                                                     }`}
                                             >
                                                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-emerald-400/30 to-emerald-700/40 text-xs font-bold text-emerald-200">
@@ -306,15 +305,15 @@ export default function Hero3D() {
                                             >
                                                 <div
                                                     className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-xs leading-relaxed ${m.from === "out"
-                                                            ? "bg-gradient-to-r from-emerald-500 to-emerald-600 font-medium text-[#02140c]"
-                                                            : "border border-white/10 bg-white/5 text-emerald-50"
+                                                        ? "bg-gradient-to-r from-emerald-500 to-emerald-600 font-medium text-[#02140c]"
+                                                        : "border border-white/10 bg-white/5 text-emerald-50"
                                                         }`}
                                                 >
                                                     <p>{m.text}</p>
                                                     <span
                                                         className={`mt-1 block text-right text-[9px] ${m.from === "out"
-                                                                ? "text-[#031f14]/75"
-                                                                : "text-emerald-100/40"
+                                                            ? "text-[#031f14]/75"
+                                                            : "text-emerald-100/40"
                                                             }`}
                                                     >
                                                         {m.time}
