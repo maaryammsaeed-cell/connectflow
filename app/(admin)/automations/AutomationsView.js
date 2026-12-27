@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   ErrorAlert,
@@ -140,6 +140,19 @@ export default function AutomationsView({
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
+  const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [refreshing, startRefresh] = useTransition();
+  const latestLog = logs[0] || null;
+
+  useEffect(() => {
+    setBannerDismissed(false);
+  }, [latestLog?.id]);
+
+  function refreshLogs() {
+    startRefresh(() => {
+      router.refresh();
+    });
+  }
 
   function patch(updater) {
     setSettings((current) =>
@@ -282,7 +295,6 @@ export default function AutomationsView({
   const timezoneOptions = [
     ...new Set([...TIMEZONE_OPTIONS, settings.timezone].filter(Boolean)),
   ];
-  const latestLog = logs[0] || null;
   const latestLogTone =
     latestLog?.status === "failed"
       ? "border-rose-200 bg-rose-50 text-rose-700"
@@ -321,25 +333,44 @@ export default function AutomationsView({
           </div>
         ) : null}
 
-        {latestLog ? (
+        {latestLog && !bannerDismissed ? (
           <div
             className={`rounded-xl border px-4 py-3 text-xs font-medium ${latestLogTone}`}
           >
-            <span className="font-bold">Last automation check:</span>{" "}
-            {LOG_TYPE_LABELS[latestLog.type] || latestLog.type || "Automation"}{" "}
-            — {latestLog.status}
-            {latestLog.createdAt
-              ? ` · ${formatLogTime(latestLog.createdAt, settings.timezone)}`
-              : ""}
-            {latestLog.detail ? ` · ${latestLog.detail}` : ""}
-            {latestLog.error ? ` · Error code: ${latestLog.error}` : ""}
-            <button
-              type="button"
-              onClick={() => router.refresh()}
-              className="ml-2 underline underline-offset-2"
-            >
-              Refresh
-            </button>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <span>
+                <span className="font-bold">Last automation check:</span>{" "}
+                {LOG_TYPE_LABELS[latestLog.type] ||
+                  latestLog.type ||
+                  "Automation"}{" "}
+                — {latestLog.status}
+                {latestLog.createdAt
+                  ? ` · ${formatLogTime(
+                      latestLog.createdAt,
+                      settings.timezone
+                    )}`
+                  : ""}
+                {latestLog.detail ? ` · ${latestLog.detail}` : ""}
+                {latestLog.error ? ` · Error code: ${latestLog.error}` : ""}
+              </span>
+              <span className="flex shrink-0 items-center gap-3">
+                <button
+                  type="button"
+                  onClick={refreshLogs}
+                  disabled={refreshing}
+                  className="underline underline-offset-2 disabled:opacity-60"
+                >
+                  {refreshing ? "Refreshing..." : "Refresh"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBannerDismissed(true)}
+                  className="underline underline-offset-2"
+                >
+                  Dismiss
+                </button>
+              </span>
+            </div>
           </div>
         ) : null}
 
@@ -764,10 +795,11 @@ export default function AutomationsView({
           <div className="flex justify-end">
             <button
               type="button"
-              onClick={() => router.refresh()}
-              className="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+              onClick={refreshLogs}
+              disabled={refreshing}
+              className="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
             >
-              Refresh logs
+              {refreshing ? "Refreshing..." : "Refresh logs"}
             </button>
           </div>
 
