@@ -480,5 +480,15 @@ export async function runInboundAutomation({
     );
   } catch (error) {
     console.error("[automations] runInboundAutomation failed:", error);
+    if (business?._id && conversation?._id) {
+      await writeLog(
+        business._id,
+        conversation._id,
+        "automation",
+        "failed",
+        `Automation error: ${error?.message || "Unknown error"}`,
+        error?.code || ""
+      );
+    }
   }
 }

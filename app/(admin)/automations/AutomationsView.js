@@ -282,6 +282,13 @@ export default function AutomationsView({
   const timezoneOptions = [
     ...new Set([...TIMEZONE_OPTIONS, settings.timezone].filter(Boolean)),
   ];
+  const latestLog = logs[0] || null;
+  const latestLogTone =
+    latestLog?.status === "failed"
+      ? "border-rose-200 bg-rose-50 text-rose-700"
+      : latestLog?.status === "sent" || latestLog?.status === "done"
+        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+        : "border-amber-200 bg-amber-50 text-amber-800";
 
   return (
     <div className="min-h-[calc(100vh-3.5rem)] bg-slate-100/70">
@@ -311,6 +318,28 @@ export default function AutomationsView({
             WhatsApp is not connected. Settings will be saved, but automatic
             replies will not be sent until you connect WhatsApp under Settings
             &rarr; WhatsApp Integration.
+          </div>
+        ) : null}
+
+        {latestLog ? (
+          <div
+            className={`rounded-xl border px-4 py-3 text-xs font-medium ${latestLogTone}`}
+          >
+            <span className="font-bold">Last automation check:</span>{" "}
+            {LOG_TYPE_LABELS[latestLog.type] || latestLog.type || "Automation"}{" "}
+            — {latestLog.status}
+            {latestLog.createdAt
+              ? ` · ${formatLogTime(latestLog.createdAt, settings.timezone)}`
+              : ""}
+            {latestLog.detail ? ` · ${latestLog.detail}` : ""}
+            {latestLog.error ? ` · Error code: ${latestLog.error}` : ""}
+            <button
+              type="button"
+              onClick={() => router.refresh()}
+              className="ml-2 underline underline-offset-2"
+            >
+              Refresh
+            </button>
           </div>
         ) : null}
 
