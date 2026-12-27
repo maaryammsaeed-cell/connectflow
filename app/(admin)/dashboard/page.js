@@ -19,7 +19,6 @@ export default async function DashboardPage({ searchParams }) {
     redirect("/login?next=/dashboard");
   }
 
-  // Employees ka home My Inbox hai
   if (!actor.isAdmin) {
     redirect("/inbox");
   }
@@ -30,20 +29,27 @@ export default async function DashboardPage({ searchParams }) {
     redirect("/onboarding");
   }
 
+  // ==========================================
+  // DEMO MODE DETECTION - Multiple ways to detect
+  // ==========================================
+  // Method 1: searchParams has demo key
+  const searchParamsDemo = searchParams.get("demo");
+  // Method 2: params object has demo property
   const params = (await searchParams) || {};
-
-  // ==========================================
-  // DEMO MODE DETECTION - ROBUST CHECK
-  // ==========================================
-  const isDemo = params.demo === "true"; // ?demo=true URL param enables demo data
+  const paramsDemo = params.demo;
+  // Method 3: Check the raw searchParams object
+  const rawDemo = searchParams?.demo;
+  
+  // Use: demo is present in URL if ANY of these are "true"
+  const isDemo = searchParamsDemo === "true" || paramsDemo === "true" || rawDemo === "true";
   // ==========================================
 
   const timeZone = actor.business?.timezone || "Asia/Karachi";
   const now = new Date();
-  const range = resolveDashboardRange(params, timeZone, now);
+  const range = resolveDashboardRange(searchParams, timeZone, now);
 
   // ==========================================
-  // COMPLETE DEMO DATA STRUCTURE (Same shape as real DB data)
+  // DEMO DATA STRUCTURE (Matches real DB data shape)
   // ==========================================
   const demoData = {
     stats: [
@@ -90,10 +96,8 @@ export default async function DashboardPage({ searchParams }) {
     inApp: true,
   };
 
-  const [data, notificationDocs, unreadCount] = await Promise.all([
-    isDemo
-      ? demoData
-      : await getDashboardData(actor, range, now),
+  const [realData, notificationDocs, unreadCount] = await Promise.all([
+    getDashboardData(actor, range, now),
     Notification.find(notificationScope)
       .sort({ createdAt: -1 })
       .limit(20)
@@ -104,21 +108,38 @@ export default async function DashboardPage({ searchParams }) {
     }),
   ]);
 
-  // When demo mode, ignore real notifications and show empty list
-  const notifications = isDemo ? [] : notificationDocs.map(serializeNotification);
+  // ==========================================
+  // DEMO MODE: Force demo data when ?demo=true in URL
+  // ==========================================
+  // Get demo flag cleanly
+  const demoFlag = searchParams.get("demo");
+  const demoIsActive = demoFlag === "true";
+  
+  let data, demoNotifications;
+
+  if (demoIsActive) {
+    // DEMO MODE: Use ONLY hardcoded demo data, ignore database completely
+    data = demoData;
+    demoNotifications = []; // No real notifications in demo mode
+  } else {
+    // REAL MODE: Use actual database data
+    data = realData;
+    demoNotifications = notificationDocs.map(serializeNotification);
+  }
+  // ==========================================
 
   const whatsapp = publicWhatsAppStatus(actor.business || {});
 
   return (
     <DashboardView
-      isDemo={isDemo}
+      isDemo={demoIsActive}
       user={{
         name: user.name,
         email: user.email,
         businessName: actor.business?.name || "",
         firstName: String(user.name || "Admin").trim().split(/\s+/)[0],
       }}
-      notifications={notifications}
+      notifications={demoNotifications}
       unreadCount={unreadCount}
       canPush={Boolean(actor.isAdmin)}
       whatsapp={whatsapp}
