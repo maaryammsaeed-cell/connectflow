@@ -43,6 +43,7 @@ export default function DashboardView({
   whatsapp = {},
   range,
   data,
+  isDemo = false,
 }) {
   const [exporting, setExporting] = useState(false);
 
