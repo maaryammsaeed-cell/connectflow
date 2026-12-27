@@ -41,7 +41,10 @@ const categories = [
 const countries = ["Pakistan", "India", "UAE", "Saudi Arabia", "United Kingdom", "United States"];
 
 const timezones = [
-  { value: "Asia/Karachi", label: "(GMT+05:00) Pakistan Standard Time" },
+  {
+    value: "Asia/Karachi",
+    label: "(GMT+05:00) Pakistan Standard Time — Lahore",
+  },
   { value: "Asia/Dubai", label: "(GMT+04:00) Gulf Standard Time" },
   { value: "Asia/Kolkata", label: "(GMT+05:30) India Standard Time" },
   { value: "Europe/London", label: "(GMT+00:00) London" },

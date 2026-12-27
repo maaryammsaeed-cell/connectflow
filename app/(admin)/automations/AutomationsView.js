@@ -356,7 +356,9 @@ export default function AutomationsView({
               >
                 {timezoneOptions.map((zone) => (
                   <option key={zone} value={zone}>
-                    {zone}
+                    {zone === "Asia/Karachi"
+                      ? "Asia/Karachi (Lahore)"
+                      : zone}
                   </option>
                 ))}
               </select>
