@@ -343,7 +343,51 @@ export async function runInboundAutomation({
       return;
     }
 
-    // Welcome message (once per customer)
+    // Keyword auto-reply — sirf business hours mein, aur welcome se pehle priority
+    const rule = inHours ? matchKeyword(settings, inboundText) : null;
+    if (rule) {
+      const ruleId = String(rule._id || rule.name || "rule");
+      const cutoff = new Date(now.getTime() - 15 * 1000);
+      const previousRuleId = fresh.lastKeywordRuleId || "";
+      const previousKeywordAt = fresh.lastKeywordAt || null;
+
+      const claimedKeyword = await Conversation.findOneAndUpdate(
+        {
+          _id: fresh._id,
+          $or: [
+            { lastKeywordRuleId: { $ne: ruleId } },
+            { lastKeywordAt: null },
+            { lastKeywordAt: { $lte: cutoff } },
+          ],
+        },
+        { $set: { lastKeywordRuleId: ruleId, lastKeywordAt: now } },
+        { new: true }
+      );
+
+      if (!claimedKeyword) return;
+
+      const sent = await sendReply({
+        business,
+        conversation: claimedKeyword,
+        text: rule.replyText,
+        type: "keyword",
+      });
+
+      if (!sent) {
+        await Conversation.updateOne(
+          { _id: fresh._id, lastKeywordRuleId: ruleId, lastKeywordAt: now },
+          {
+            $set: {
+              lastKeywordRuleId: previousRuleId,
+              lastKeywordAt: previousKeywordAt,
+            },
+          }
+        );
+      }
+      return;
+    }
+
+    // Welcome message (once per customer, fallback jab keyword match na ho)
     const welcome = settings.welcome || {};
     if (welcome.enabled && welcome.text && !fresh.welcomeSentAt) {
       const claimed = await Conversation.findOneAndUpdate(
@@ -367,49 +411,6 @@ export async function runInboundAutomation({
           );
         }
       }
-    }
-
-    // Keyword auto-reply
-    const rule = matchKeyword(settings, inboundText);
-    if (!rule) return;
-
-    const ruleId = String(rule._id || rule.name || "rule");
-    const cutoff = new Date(now.getTime() - 15 * 1000);
-    const previousRuleId = fresh.lastKeywordRuleId || "";
-    const previousKeywordAt = fresh.lastKeywordAt || null;
-
-    const claimedKeyword = await Conversation.findOneAndUpdate(
-      {
-        _id: fresh._id,
-        $or: [
-          { lastKeywordRuleId: { $ne: ruleId } },
-          { lastKeywordAt: null },
-          { lastKeywordAt: { $lte: cutoff } },
-        ],
-      },
-      { $set: { lastKeywordRuleId: ruleId, lastKeywordAt: now } },
-      { new: true }
-    );
-
-    if (!claimedKeyword) return;
-
-    const sent = await sendReply({
-      business,
-      conversation: claimedKeyword,
-      text: rule.replyText,
-      type: "keyword",
-    });
-
-    if (!sent) {
-      await Conversation.updateOne(
-        { _id: fresh._id, lastKeywordRuleId: ruleId, lastKeywordAt: now },
-        {
-          $set: {
-            lastKeywordRuleId: previousRuleId,
-            lastKeywordAt: previousKeywordAt,
-          },
-        }
-      );
     }
   } catch (error) {
     console.error("[automations] runInboundAutomation failed:", error);

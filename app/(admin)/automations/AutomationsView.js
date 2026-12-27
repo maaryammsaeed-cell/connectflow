@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   ErrorAlert,
   FieldError,
@@ -16,6 +17,43 @@ const TIMEZONE_OPTIONS = [
   "Asia/Kolkata",
   "Europe/London",
 ];
+
+const LOG_TYPE_LABELS = {
+  welcome: "Welcome message",
+  away: "Away message",
+  keyword: "Keyword auto-reply",
+  assignment: "Lead assignment",
+  opt_out: "Customer opt-out",
+};
+
+const LOG_STATUS_STYLES = {
+  sent: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  done: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  failed: "bg-rose-50 text-rose-700 ring-rose-200",
+  skipped: "bg-slate-100 text-slate-600 ring-slate-200",
+};
+
+function formatLogTime(value, timeZone) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  try {
+    return new Intl.DateTimeFormat("en-GB", {
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: timeZone || "Asia/Karachi",
+    }).format(date);
+  } catch {
+    return date.toLocaleString("en-GB", {
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }
+}
 
 function fieldIdFor(key) {
   if (key === "timezone") return "automation-timezone";
@@ -92,8 +130,10 @@ function Section({ title, description, children, id }) {
 export default function AutomationsView({
   initialSettings,
   team = [],
+  logs = [],
   whatsappConnected = false,
 }) {
+  const router = useRouter();
   const [settings, setSettings] = useState(initialSettings);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
@@ -680,6 +720,69 @@ export default function AutomationsView({
                     />
                     {member.name}
                   </label>
+                );
+              })}
+            </div>
+          )}
+        </Section>
+
+        <Section
+          id="automation-logs"
+          title="Recent automation activity"
+          description="Last 20 automation events. Failed entries par reason bhi dikhta hai."
+        >
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => router.refresh()}
+              className="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+            >
+              Refresh logs
+            </button>
+          </div>
+
+          {logs.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-5 text-center text-xs text-slate-500">
+              No automation activity yet. Test message bhejne ke baad yahan
+              log dikhega.
+            </p>
+          ) : (
+            <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200">
+              {logs.map((log) => {
+                const statusStyle =
+                  LOG_STATUS_STYLES[log.status] ||
+                  "bg-slate-100 text-slate-600 ring-slate-200";
+                return (
+                  <div
+                    key={log.id}
+                    className="flex flex-wrap items-start justify-between gap-2 px-4 py-3 text-xs"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-slate-800">
+                          {LOG_TYPE_LABELS[log.type] || log.type || "Automation"}
+                        </span>
+                        <span
+                          className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ring-1 ${statusStyle}`}
+                        >
+                          {log.status || "unknown"}
+                        </span>
+                        <span className="text-[11px] text-slate-400">
+                          {formatLogTime(log.createdAt, settings.timezone)}
+                        </span>
+                      </div>
+                      {log.detail ? (
+                        <p className="mt-1 break-words leading-relaxed text-slate-600">
+                          {log.detail}
+                        </p>
+                      ) : null}
+                      {log.error ? (
+                        <p className="mt-0.5 text-[11px] text-rose-500">
+                          Error code: {log.error}
+                        </p>
+                      ) : null}
+                    </div>
+                  </div>
                 );
               })}
             </div>
