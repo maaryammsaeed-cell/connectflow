@@ -47,6 +47,12 @@ const ConversationSchema = new mongoose.Schema(
     reminderAt: { type: Date, default: null },
     reminderText: { type: String, default: "" },
     reminderCompletedAt: { type: Date, default: null },
+        lastInboundAt: { type: Date, default: null },
+    welcomeSentAt: { type: Date, default: null },
+    awayLastSentAt: { type: Date, default: null },
+    optedOutAt: { type: Date, default: null },
+    lastKeywordRuleId: { type: String, default: "" },
+    lastKeywordAt: { type: Date, default: null },
 
     tags: { type: [String], default: [] },
   },

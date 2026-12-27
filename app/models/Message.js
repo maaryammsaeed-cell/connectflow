@@ -27,6 +27,8 @@ const MessageSchema = new mongoose.Schema(
       enum: ["received", "queued", "sent", "delivered", "read", "failed"],
       default: "queued",
     },
+        automated: { type: Boolean, default: false },
+    automationType: { type: String, default: "" },
   },
   { timestamps: true }
 );

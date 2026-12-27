@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { initialsOf } from "@/app/lib/inbox";
-import { avatarStyle, waNumber } from "@/app/lib/leads";
+import { avatarStyle } from "@/app/lib/leads";
 import {
   REMINDER_FILTERS,
   formatDueWhen,
@@ -306,17 +306,15 @@ function ReminderRow({
       <td className="whitespace-nowrap px-2 py-2.5 align-middle">
         <div className="flex items-center gap-1">
           {reminder.customerPhone ? (
-            <a
-              href={`https://wa.me/${waNumber(reminder.customerPhone)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={`Chat on WhatsApp with ${displayName}`}
-              aria-label={`Chat on WhatsApp with ${displayName}`}
+            <Link
+              href={`/inbox?c=${reminder._id}`}
+              title={`Open inbox chat with ${displayName}`}
+              aria-label={`Open inbox chat with ${displayName}`}
               className="inline-flex h-8 items-center gap-1 rounded-md bg-emerald-500 px-2 text-[10.5px] font-semibold text-white shadow-sm transition hover:bg-emerald-600"
             >
               <WhatsAppIcon className="h-3.5 w-3.5 shrink-0" />
               Chat on WhatsApp
-            </a>
+            </Link>
           ) : (
             <span
               title="No phone number available"

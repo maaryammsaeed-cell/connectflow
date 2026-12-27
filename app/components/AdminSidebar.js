@@ -12,6 +12,7 @@ const ADMIN_ITEMS = [
   { label: "Pipeline", href: "/pipeline", icon: "pipeline" },
   { label: "Reminders", href: "/reminders", icon: "bell" },
   { label: "Team", href: "/team", icon: "team" },
+    { label: "Automations", href: "/automations", icon: "automation" },
   { label: "Settings", href: "/settings", icon: "settings" },
 ];
 
@@ -41,6 +42,7 @@ const ICONS = {
     "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M16 13H8M16 17H8M10 9H8",
   profile:
     "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8",
+      automation: "M13 2L3 14h7l-1 8 10-12h-7l1-8z",
   settings:
     "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15H2.9a2 2 0 1 1 0-4H3a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 5.2V5a2 2 0 1 1 4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 12h.1a2 2 0 1 1 0 4H21z",
 };

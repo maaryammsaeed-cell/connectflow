@@ -1,4 +1,6 @@
+import { after } from "next/server";
 import { connectDB } from "@/app/lib/db";
+import { runInboundAutomation } from "@/app/lib/automations";
 import Conversation from "@/app/models/Conversation";
 import Message from "@/app/models/Message";
 import WebhookLog from "@/app/models/WebhookLog";
@@ -77,8 +79,11 @@ export async function POST(request) {
     return new Response("Bad request", { status: 400 });
   }
 
+  let automationTasks = [];
+
   try {
     const summary = await processPayload(payload);
+    automationTasks = summary.automationTasks || [];
 
     if (summary.results.length === 0) {
       await recordWebhookLog({
@@ -115,6 +120,20 @@ export async function POST(request) {
     return new Response("Processing error", { status: 500 });
   }
 
+  // Automation ko response ke baad chalayein taake Meta ko fast 200 mile.
+  // Sirf naye saved incoming messages ke liye.
+  if (automationTasks.length > 0) {
+    after(async () => {
+      for (const task of automationTasks) {
+        try {
+          await runInboundAutomation(task);
+        } catch (error) {
+          console.error("[automations] failed:", error);
+        }
+      }
+    });
+  }
+
   return Response.json({ received: true });
 }
 
@@ -136,6 +155,7 @@ async function recordWebhookLog(data) {
 async function processPayload(payload) {
   const entries = Array.isArray(payload?.entry) ? payload.entry : [];
   const results = new Map();
+  const automationTasks = [];
 
   // DB connection pehle karein taake business lookup fail na ho
   await connectDB();
@@ -164,8 +184,8 @@ async function processPayload(payload) {
 
       const value = change?.value || {};
       const phoneNumberId = String(value?.metadata?.phone_number_id || "");
-      const messages = Array.isArray(value?.messages) ? value.messages : [];
-      const statuses = Array.isArray(value?.statuses) ? value.statuses : [];
+      const messages = Array.isArray(value.messages) ? value.messages : [];
+      const statuses = Array.isArray(value.statuses) ? value.statuses : [];
 
       console.log("[whatsapp-webhook] event:", {
         phoneNumberId,
@@ -204,13 +224,23 @@ async function processPayload(payload) {
         }
 
         for (const message of messages) {
-          const outcome = await saveIncomingMessage(
+          const saved = await saveIncomingMessage(
             business._id,
             message,
             contactNames
           );
-          if (outcome === "saved") result.messagesSaved += 1;
-          else if (outcome === "duplicate") result.duplicates += 1;
+
+          if (saved.outcome === "saved") {
+            result.messagesSaved += 1;
+            automationTasks.push({
+              business,
+              conversation: saved.conversation,
+              message: saved.message,
+              isNewConversation: saved.isNew,
+            });
+          } else if (saved.outcome === "duplicate") {
+            result.duplicates += 1;
+          }
         }
       }
 
@@ -221,7 +251,7 @@ async function processPayload(payload) {
     }
   }
 
-  return { results: [...results.values()] };
+  return { results: [...results.values()], automationTasks };
 }
 
 function extractMessageText(message) {
@@ -251,7 +281,7 @@ function extractMessageText(message) {
 async function saveIncomingMessage(businessId, message, contactNames) {
   if (!message?.from) {
     console.warn("[whatsapp-webhook] skipped message: missing message.from");
-    return "skipped";
+    return { outcome: "skipped" };
   }
 
   const waMessageId = message.id ? String(message.id) : "";
@@ -259,14 +289,14 @@ async function saveIncomingMessage(businessId, message, contactNames) {
     const alreadySaved = await Message.exists({ businessId, waMessageId });
     if (alreadySaved) {
       console.log("[whatsapp-webhook] duplicate skipped:", waMessageId);
-      return "duplicate";
+      return { outcome: "duplicate" };
     }
   }
 
   const from = toWhatsAppNumber(message.from);
   if (!from) {
     console.warn("[whatsapp-webhook] invalid phone number:", message.from);
-    return "skipped";
+    return { outcome: "skipped" };
   }
 
   const rawText = extractMessageText(message).trim();
@@ -278,6 +308,8 @@ async function saveIncomingMessage(businessId, message, contactNames) {
     businessId,
     customerPhone: { $in: variants.length ? variants : [from] },
   });
+
+  const isNew = !conversation;
 
   if (!conversation) {
     conversation = new Conversation({
@@ -292,8 +324,10 @@ async function saveIncomingMessage(businessId, message, contactNames) {
     conversation.customerName = customerName.slice(0, 80);
   }
 
+  const now = new Date();
   conversation.lastMessage = body.slice(0, 140);
-  conversation.lastMessageAt = new Date();
+  conversation.lastMessageAt = now;
+  conversation.lastInboundAt = now;
   conversation.lastMessageDirection = "in";
   conversation.unreadCount = (conversation.unreadCount || 0) + 1;
   if (conversation.status === "resolved") conversation.status = "open";
@@ -310,7 +344,12 @@ async function saveIncomingMessage(businessId, message, contactNames) {
   });
 
   console.log("[whatsapp-webhook] saved message:", created._id.toString());
-  return "saved";
+  return {
+    outcome: "saved",
+    conversation,
+    message: created,
+    isNew,
+  };
 }
 
 async function updateMessageStatus(businessId, status) {
