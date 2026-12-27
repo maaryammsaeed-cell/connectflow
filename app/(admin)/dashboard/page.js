@@ -30,18 +30,11 @@ export default async function DashboardPage({ searchParams }) {
   }
 
   // ==========================================
-  // DEMO MODE DETECTION - Multiple ways to detect
+  // SIMPLE DEMO MODE DETECTION
   // ==========================================
-  // Method 1: searchParams has demo key
-  const searchParamsDemo = searchParams.get("demo");
-  // Method 2: params object has demo property
-  const params = (await searchParams) || {};
-  const paramsDemo = params.demo;
-  // Method 3: Check the raw searchParams object
-  const rawDemo = searchParams?.demo;
-  
-  // Use: demo is present in URL if ANY of these are "true"
-  const isDemo = searchParamsDemo === "true" || paramsDemo === "true" || rawDemo === "true";
+  // Just check if ?demo=true is in the URL
+  const urlSearchParams = new URLSearchParams(searchParams.toString());
+  const isDemo = urlSearchParams.get("demo") === "true";
   // ==========================================
 
   const timeZone = actor.business?.timezone || "Asia/Karachi";
@@ -49,7 +42,7 @@ export default async function DashboardPage({ searchParams }) {
   const range = resolveDashboardRange(searchParams, timeZone, now);
 
   // ==========================================
-  // DEMO DATA STRUCTURE (Matches real DB data shape)
+  // DEMO DATA - Used ONLY when isDemo is true
   // ==========================================
   const demoData = {
     stats: [
@@ -109,18 +102,17 @@ export default async function DashboardPage({ searchParams }) {
   ]);
 
   // ==========================================
-  // DEMO MODE: Force demo data when ?demo=true in URL
+  // WHEN ?demo=true: Use ONLY hardcoded demo data
   // ==========================================
-  // Get demo flag cleanly
-  const demoFlag = searchParams.get("demo");
-  const demoIsActive = demoFlag === "true";
-  
+  const demoFlag = new URLSearchParams(searchParams.toString()).get("demo");
+  const isDemo = demoFlag === "true";
+
   let data, demoNotifications;
 
-  if (demoIsActive) {
-    // DEMO MODE: Use ONLY hardcoded demo data, ignore database completely
+  if (isDemo) {
+    // DEMO MODE: Show ONLY hardcoded sample data - NO database queries
     data = demoData;
-    demoNotifications = []; // No real notifications in demo mode
+    demoNotifications = []; // Empty notifications in demo mode
   } else {
     // REAL MODE: Use actual database data
     data = realData;
@@ -132,7 +124,7 @@ export default async function DashboardPage({ searchParams }) {
 
   return (
     <DashboardView
-      isDemo={demoIsActive}
+      isDemo={isDemo}
       user={{
         name: user.name,
         email: user.email,
