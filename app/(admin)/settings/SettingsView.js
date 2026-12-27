@@ -299,6 +299,25 @@ function SectionHeader({ icon, title, description, badge }) {
   );
 }
 
+function scrollToFirstError(errors) {
+  const keys = Object.keys(errors || {}).filter((key) => errors[key]);
+  if (keys.length === 0) return;
+
+  const aliases = { businessHours: "openTime" };
+
+  requestAnimationFrame(() => {
+    for (const key of keys) {
+      const element = document.getElementById(aliases[key] || key);
+      if (!element) continue;
+      element.scrollIntoView({ behavior: "smooth", block: "center" });
+      if (typeof element.focus === "function") {
+        element.focus({ preventScroll: true });
+      }
+      break;
+    }
+  });
+}
+
 export default function SettingsView({
   initialBusiness,
   initialWhatsapp,
@@ -415,7 +434,9 @@ export default function SettingsView({
       const data = await response.json().catch(() => ({}));
 
       if (!response.ok || !data.ok) {
-        setErrors(data.errors || {});
+        const nextErrors = data.errors || {};
+        setErrors(nextErrors);
+        scrollToFirstError(nextErrors);
         setNotice({
           tone: "error",
           text: data.error || "Could not save changes. Please try again.",
@@ -461,7 +482,9 @@ export default function SettingsView({
       const data = await response.json().catch(() => ({}));
 
       if (!response.ok || !data.ok) {
-        setErrors(data.errors || {});
+        const nextErrors = data.errors || {};
+        setErrors(nextErrors);
+        scrollToFirstError(nextErrors);
         setNotice({
           tone: "error",
           text: data.error || "Could not update the WhatsApp number.",

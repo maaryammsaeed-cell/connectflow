@@ -1,17 +1,30 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ErrorAlert,
   inputClass,
+  inputErrorClass,
   labelClass,
   primaryButtonClass,
 } from "@/app/components/ui";
 import PasswordInput from "@/app/components/PasswordInput";
 import AuthSteps from "@/app/components/AuthSteps";
-import { MIN_PASSWORD_LENGTH, isValidEmail } from "@/app/lib/validate";
+import { FieldStatus, PasswordChecklist } from "@/app/components/PasswordChecks";
+import {
+  MIN_PASSWORD_LENGTH,
+  validateEmail,
+  validateName,
+  validatePassword,
+} from "@/app/lib/validate";
+
+function makeStatus(error, okMessage) {
+  return error
+    ? { valid: false, message: error }
+    : { valid: true, message: okMessage };
+}
 
 export default function SignupForm() {
   const router = useRouter();
@@ -20,27 +33,110 @@ export default function SignupForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [touched, setTouched] = useState({
+    name: false,
+    email: false,
+    password: false,
+    confirmPassword: false,
+  });
+  const [serverErrors, setServerErrors] = useState({});
+  const [apiResult, setApiResult] = useState({ key: "", fields: null });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  const fieldsKey = JSON.stringify({ name, email, password, confirmPassword });
+
+  const localFields = useMemo(() => {
+    const confirmError = !confirmPassword
+      ? "Please re-enter your password."
+      : confirmPassword !== password
+        ? "Passwords do not match."
+        : "";
+
+    return {
+      name: makeStatus(validateName(name), "Full name looks good."),
+      email: makeStatus(validateEmail(email), "Email address looks valid."),
+      password: makeStatus(validatePassword(password), "Password is strong."),
+      confirmPassword: makeStatus(confirmError, "Passwords match."),
+    };
+  }, [name, email, password, confirmPassword]);
+
+  const fields =
+    apiResult.key === fieldsKey && apiResult.fields
+      ? { ...localFields, ...apiResult.fields }
+      : localFields;
+
+  // Live field validation via API (debounced)
+  useEffect(() => {
+    if (!name && !email && !password && !confirmPassword) {
+      setApiResult({ key: "", fields: null });
+      return;
+    }
+
+    const controller = new AbortController();
+    const snapshotKey = fieldsKey;
+
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch("/api/auth/validate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, email, password, confirmPassword }),
+          signal: controller.signal,
+        });
+        const data = await response.json().catch(() => null);
+        if (response.ok && data?.ok && data.fields) {
+          setApiResult({ key: snapshotKey, fields: data.fields });
+        }
+      } catch (err) {
+        if (err?.name !== "AbortError") {
+          // Local validation remains active if API is unreachable.
+        }
+      }
+    }, 350);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [name, email, password, confirmPassword, fieldsKey]);
+
+  function statusFor(field, value) {
+    if (serverErrors[field]) return serverErrors[field];
+    const visible = value.length > 0 || touched[field];
+    return visible ? fields[field] : null;
+  }
+
+  function clearServerError(field) {
+    setServerErrors((current) => {
+      if (!current[field]) return current;
+      const next = { ...current };
+      delete next[field];
+      return next;
+    });
+  }
+
+  function markTouched(field) {
+    setTouched((current) =>
+      current[field] ? current : { ...current, [field]: true }
+    );
+  }
 
   async function onSubmit(event) {
     event.preventDefault();
     setError("");
 
-    if (name.trim().length < 2) {
-      setError("Please enter your full name.");
-      return;
-    }
-    if (!isValidEmail(email)) {
-      setError("Please enter a valid email address.");
-      return;
-    }
-    if (password.length < MIN_PASSWORD_LENGTH) {
-      setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
-      return;
-    }
-    if (password !== confirmPassword) {
-      setError("Passwords do not match.");
+    setTouched({
+      name: true,
+      email: true,
+      password: true,
+      confirmPassword: true,
+    });
+    setServerErrors({});
+
+    const invalid = Object.values(localFields).find((status) => !status.valid);
+    if (invalid) {
+      setError("Please fix the highlighted fields.");
       return;
     }
 
@@ -55,7 +151,24 @@ export default function SignupForm() {
       const data = await response.json().catch(() => ({}));
 
       if (!response.ok || !data.ok) {
-        setError(data.error || "Something went wrong. Please try again.");
+        const mapped = {};
+        if (data.errors && typeof data.errors === "object") {
+          for (const [key, message] of Object.entries(data.errors)) {
+            if (
+              ["name", "email", "password", "confirmPassword"].includes(key) &&
+              message
+            ) {
+              mapped[key] = { valid: false, message: String(message) };
+            }
+          }
+        }
+
+        if (Object.keys(mapped).length > 0) {
+          setServerErrors(mapped);
+          setError("Please fix the highlighted fields.");
+        } else {
+          setError(data.error || "Something went wrong. Please try again.");
+        }
         return;
       }
 
@@ -66,6 +179,11 @@ export default function SignupForm() {
       setLoading(false);
     }
   }
+
+  const nameStatus = statusFor("name", name);
+  const emailStatus = statusFor("email", email);
+  const passwordStatus = statusFor("password", password);
+  const confirmStatus = statusFor("confirmPassword", confirmPassword);
 
   return (
     <>
@@ -82,13 +200,24 @@ export default function SignupForm() {
             id="name"
             name="name"
             type="text"
-            className={inputClass}
+            className={
+              nameStatus && !nameStatus.valid ? inputErrorClass : inputClass
+            }
             value={name}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => {
+              setName(event.target.value);
+              clearServerError("name");
+            }}
+            onBlur={() => markTouched("name")}
             placeholder="Ali Raza"
             autoComplete="name"
+            aria-invalid={Boolean(nameStatus && !nameStatus.valid) || undefined}
+            aria-describedby="name-status"
             required
           />
+          <div id="name-status">
+            <FieldStatus status={nameStatus} />
+          </div>
         </div>
 
         <div>
@@ -99,14 +228,27 @@ export default function SignupForm() {
             id="email"
             name="email"
             type="email"
-            className={inputClass}
+            className={
+              emailStatus && !emailStatus.valid ? inputErrorClass : inputClass
+            }
             value={email}
-            onChange={(event) => setEmail(event.target.value)}
+            onChange={(event) => {
+              setEmail(event.target.value);
+              clearServerError("email");
+            }}
+            onBlur={() => markTouched("email")}
             placeholder="you@company.com"
             autoComplete="email"
             inputMode="email"
+            aria-invalid={
+              Boolean(emailStatus && !emailStatus.valid) || undefined
+            }
+            aria-describedby="email-status"
             required
           />
+          <div id="email-status">
+            <FieldStatus status={emailStatus} />
+          </div>
         </div>
 
         <div>
@@ -116,11 +258,32 @@ export default function SignupForm() {
           <PasswordInput
             id="password"
             value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`}
+            onChange={(event) => {
+              setPassword(event.target.value);
+              clearServerError("password");
+              clearServerError("confirmPassword");
+            }}
+            onBlur={() => markTouched("password")}
+            placeholder="Create a strong password"
             autoComplete="new-password"
-            minLength={MIN_PASSWORD_LENGTH}
+            invalid={Boolean(passwordStatus && !passwordStatus.valid)}
+            describedBy="password-guidance"
           />
+          <div id="password-guidance">
+            {password.length > 0 || touched.password ? (
+              <>
+                {password.length > 0 ? (
+                  <PasswordChecklist password={password} />
+                ) : null}
+                <FieldStatus status={passwordStatus} />
+              </>
+            ) : (
+              <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
+                Use at least {MIN_PASSWORD_LENGTH} characters with uppercase,
+                lowercase, a number, and a special character.
+              </p>
+            )}
+          </div>
         </div>
 
         <div>
@@ -130,11 +293,19 @@ export default function SignupForm() {
           <PasswordInput
             id="confirmPassword"
             value={confirmPassword}
-            onChange={(event) => setConfirmPassword(event.target.value)}
+            onChange={(event) => {
+              setConfirmPassword(event.target.value);
+              clearServerError("confirmPassword");
+            }}
+            onBlur={() => markTouched("confirmPassword")}
             placeholder="Re-enter your password"
             autoComplete="new-password"
-            minLength={MIN_PASSWORD_LENGTH}
+            invalid={Boolean(confirmStatus && !confirmStatus.valid)}
+            describedBy="confirm-password-status"
           />
+          <div id="confirm-password-status">
+            <FieldStatus status={confirmStatus} />
+          </div>
         </div>
 
         <button

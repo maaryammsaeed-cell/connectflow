@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { AVAILABILITY_OPTIONS } from "@/app/lib/constants";
 import { INBOX_STAGES } from "@/app/lib/inbox";
-import { MIN_PASSWORD_LENGTH } from "@/app/lib/validate";
+import { MIN_PASSWORD_LENGTH, validatePassword } from "@/app/lib/validate";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -19,7 +19,13 @@ const passwordField = z
   .min(MIN_PASSWORD_LENGTH, {
     error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`,
   })
-  .max(200, { error: "Password is too long." });
+  .max(200, { error: "Password is too long." })
+  .superRefine((value, ctx) => {
+    const message = validatePassword(value);
+    if (message) {
+      ctx.addIssue({ code: "custom", message });
+    }
+  });
 
 const optionalText = (max) =>
   z

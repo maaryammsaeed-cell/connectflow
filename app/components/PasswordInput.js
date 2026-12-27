@@ -1,15 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { inputClass } from "./ui";
+import { inputClass, inputErrorClass } from "./ui";
 
 export default function PasswordInput({
   id,
   value,
   onChange,
+  onBlur,
   placeholder = "Enter your password",
   autoComplete = "current-password",
   minLength,
+  invalid = false,
+  describedBy,
 }) {
   const [visible, setVisible] = useState(false);
 
@@ -19,12 +22,15 @@ export default function PasswordInput({
         id={id}
         name={id}
         type={visible ? "text" : "password"}
-        className={`${inputClass} pr-16`}
+        className={`${invalid ? inputErrorClass : inputClass} pr-16`}
         value={value}
         onChange={onChange}
+        onBlur={onBlur}
         placeholder={placeholder}
         autoComplete={autoComplete}
         minLength={minLength}
+        aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
         required
       />
       <button

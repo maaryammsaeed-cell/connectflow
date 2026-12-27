@@ -1,8 +1,52 @@
 "use client";
 
 import { useState } from "react";
-import { ErrorAlert, inputClass, labelClass } from "@/app/components/ui";
+import {
+  ErrorAlert,
+  FieldError,
+  inputClass,
+  inputErrorClass,
+  labelClass,
+} from "@/app/components/ui";
 import { AUTOMATION_DAYS } from "@/app/lib/automationDefaults";
+
+const TIMEZONE_OPTIONS = [
+  "Asia/Karachi",
+  "Asia/Dubai",
+  "Asia/Kolkata",
+  "Europe/London",
+];
+
+function fieldIdFor(key) {
+  if (key === "timezone") return "automation-timezone";
+  if (key === "businessDays") return "automation-days";
+  if (key === "open") return "automation-open";
+  if (key === "close") return "automation-close";
+  if (key === "welcome") return "automation-welcome";
+  if (key === "away") return "automation-away";
+  if (key === "keywords") return "automation-keywords";
+  const keywordMatch = /^keyword_(\d+)_(words|reply)$/.exec(key);
+  if (keywordMatch) {
+    return `automation-keyword-${keywordMatch[1]}-${keywordMatch[2]}`;
+  }
+  return "";
+}
+
+function focusFirstError(errors) {
+  const firstKey = Object.keys(errors || {}).find((key) => errors[key]);
+  if (!firstKey) return;
+  const id = fieldIdFor(firstKey);
+  if (!id) return;
+
+  requestAnimationFrame(() => {
+    const element = document.getElementById(id);
+    if (!element) return;
+    element.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (typeof element.focus === "function") {
+      element.focus({ preventScroll: true });
+    }
+  });
+}
 
 function Toggle({ checked, onChange, label, hint }) {
   return (
@@ -27,9 +71,13 @@ function Toggle({ checked, onChange, label, hint }) {
   );
 }
 
-function Section({ title, description, children }) {
+function Section({ title, description, children, id }) {
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <section
+      id={id}
+      tabIndex={id ? -1 : undefined}
+      className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm outline-none"
+    >
       <h2 className="text-base font-bold text-slate-900">{title}</h2>
       {description ? (
         <p className="mt-1 text-xs leading-relaxed text-slate-500">
@@ -50,11 +98,43 @@ export default function AutomationsView({
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
 
   function patch(updater) {
     setSettings((current) =>
       typeof updater === "function" ? updater(current) : { ...current, ...updater }
     );
+  }
+
+  function clearFieldErrors(...keys) {
+    if (keys.length === 0) return;
+    setFieldErrors((current) => {
+      let changed = false;
+      const next = { ...current };
+      for (const key of keys) {
+        if (key in next) {
+          delete next[key];
+          changed = true;
+        }
+      }
+      return changed ? next : current;
+    });
+  }
+
+  function clearKeywordErrors(index) {
+    clearFieldErrors(`keyword_${index}_words`, `keyword_${index}_reply`);
+  }
+
+  function clearAllKeywordErrors() {
+    setFieldErrors((current) => {
+      const next = {};
+      let changed = false;
+      for (const [key, value] of Object.entries(current)) {
+        if (key.startsWith("keyword_")) changed = true;
+        else next[key] = value;
+      }
+      return changed ? next : current;
+    });
   }
 
   function toggleDay(day, checked) {
@@ -82,6 +162,7 @@ export default function AutomationsView({
   }
 
   function addKeyword() {
+    clearAllKeywordErrors();
     patch((current) => ({
       ...current,
       keywords: [
@@ -99,6 +180,7 @@ export default function AutomationsView({
   }
 
   function removeKeyword(index) {
+    clearAllKeywordErrors();
     patch((current) => ({
       ...current,
       keywords: current.keywords.filter((_, i) => i !== index),
@@ -121,6 +203,7 @@ export default function AutomationsView({
     setSaving(true);
     setError("");
     setNotice("");
+    setFieldErrors({});
 
     try {
       const res = await fetch("/api/automations", {
@@ -131,16 +214,20 @@ export default function AutomationsView({
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
-        const details = data.errors
-          ? Object.values(data.errors).filter(Boolean).join(" ")
-          : "";
-        throw new Error(
-          [data.error || "Unable to save automation settings.", details]
-            .filter(Boolean)
-            .join(" ")
+        const nextFieldErrors =
+          data.errors && typeof data.errors === "object" ? data.errors : {};
+        setFieldErrors(nextFieldErrors);
+        setError(
+          data.error ||
+            (Object.keys(nextFieldErrors).length > 0
+              ? "Please fix the highlighted fields."
+              : "Unable to save automation settings.")
         );
+        focusFirstError(nextFieldErrors);
+        return;
       }
 
+      setFieldErrors({});
       setSettings(data.settings);
       setNotice("Automation settings saved.");
       setTimeout(() => setNotice(""), 3500);
@@ -150,6 +237,10 @@ export default function AutomationsView({
       setSaving(false);
     }
   }
+
+  const timezoneOptions = [
+    ...new Set([...TIMEZONE_OPTIONS, settings.timezone].filter(Boolean)),
+  ];
 
   return (
     <div className="min-h-[calc(100vh-3.5rem)] bg-slate-100/70">
@@ -215,17 +306,23 @@ export default function AutomationsView({
             label="Send welcome message"
           />
           <textarea
+            id="automation-welcome"
             rows={3}
             value={settings.welcome.text}
-            onChange={(event) =>
+            onChange={(event) => {
+              clearFieldErrors("welcome");
               patch({
                 welcome: { ...settings.welcome, text: event.target.value },
-              })
-            }
+              });
+            }}
             maxLength={1000}
             placeholder="Welcome to our clinic! How can we help you today?"
-            className={`${inputClass} resize-none`}
+            className={`${
+              fieldErrors.welcome ? inputErrorClass : inputClass
+            } resize-none`}
+            aria-invalid={Boolean(fieldErrors.welcome) || undefined}
           />
+          <FieldError>{fieldErrors.welcome}</FieldError>
         </Section>
 
         <Section
@@ -242,14 +339,28 @@ export default function AutomationsView({
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label className={labelClass}>Timezone</label>
-              <input
-                type="text"
+              <label htmlFor="automation-timezone" className={labelClass}>
+                Timezone
+              </label>
+              <select
+                id="automation-timezone"
                 value={settings.timezone}
-                onChange={(event) => patch({ timezone: event.target.value })}
-                placeholder="Asia/Karachi"
-                className={inputClass}
-              />
+                onChange={(event) => {
+                  clearFieldErrors("timezone");
+                  patch({ timezone: event.target.value });
+                }}
+                className={
+                  fieldErrors.timezone ? inputErrorClass : inputClass
+                }
+                aria-invalid={Boolean(fieldErrors.timezone) || undefined}
+              >
+                {timezoneOptions.map((zone) => (
+                  <option key={zone} value={zone}>
+                    {zone}
+                  </option>
+                ))}
+              </select>
+              <FieldError>{fieldErrors.timezone}</FieldError>
             </div>
             <div>
               <label className={labelClass}>Away cooldown (hours)</label>
@@ -273,40 +384,58 @@ export default function AutomationsView({
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label className={labelClass}>Open time</label>
+              <label htmlFor="automation-open" className={labelClass}>
+                Open time
+              </label>
               <input
+                id="automation-open"
                 type="time"
                 value={settings.businessHours.open}
-                onChange={(event) =>
+                onChange={(event) => {
+                  clearFieldErrors("open", "close");
                   patch({
                     businessHours: {
                       ...settings.businessHours,
                       open: event.target.value,
                     },
-                  })
-                }
-                className={inputClass}
+                  });
+                }}
+                className={fieldErrors.open ? inputErrorClass : inputClass}
+                aria-invalid={Boolean(fieldErrors.open) || undefined}
               />
+              <FieldError>{fieldErrors.open}</FieldError>
             </div>
             <div>
-              <label className={labelClass}>Close time</label>
+              <label htmlFor="automation-close" className={labelClass}>
+                Close time
+              </label>
               <input
+                id="automation-close"
                 type="time"
                 value={settings.businessHours.close}
-                onChange={(event) =>
+                onChange={(event) => {
+                  clearFieldErrors("open", "close");
                   patch({
                     businessHours: {
                       ...settings.businessHours,
                       close: event.target.value,
                     },
-                  })
-                }
-                className={inputClass}
+                  });
+                }}
+                className={fieldErrors.close ? inputErrorClass : inputClass}
+                aria-invalid={Boolean(fieldErrors.close) || undefined}
               />
+              <FieldError>{fieldErrors.close}</FieldError>
             </div>
           </div>
 
-          <div>
+          <div
+            id="automation-days"
+            tabIndex={-1}
+            className={`rounded-xl outline-none ${
+              fieldErrors.businessDays ? "ring-1 ring-red-300" : ""
+            }`}
+          >
             <label className={labelClass}>Working days</label>
             <div className="flex flex-wrap gap-2">
               {AUTOMATION_DAYS.map((day) => {
@@ -323,9 +452,10 @@ export default function AutomationsView({
                     <input
                       type="checkbox"
                       checked={active}
-                      onChange={(event) =>
-                        toggleDay(day.value, event.target.checked)
-                      }
+                      onChange={(event) => {
+                        clearFieldErrors("businessDays");
+                        toggleDay(day.value, event.target.checked);
+                      }}
                       className="h-3.5 w-3.5 accent-emerald-600"
                     />
                     {day.label}
@@ -333,26 +463,36 @@ export default function AutomationsView({
                 );
               })}
             </div>
+            <FieldError>{fieldErrors.businessDays}</FieldError>
           </div>
 
           <div>
-            <label className={labelClass}>Away message text</label>
+            <label htmlFor="automation-away" className={labelClass}>
+              Away message text
+            </label>
             <textarea
+              id="automation-away"
               rows={3}
               value={settings.away.text}
-              onChange={(event) =>
+              onChange={(event) => {
+                clearFieldErrors("away");
                 patch({
                   away: { ...settings.away, text: event.target.value },
-                })
-              }
+                });
+              }}
               maxLength={1000}
               placeholder="Thank you for reaching out! We are currently closed. Working hours: Mon-Sat, 10:00 AM - 6:00 PM. We will reply next business day."
-              className={`${inputClass} resize-none`}
+              className={`${
+                fieldErrors.away ? inputErrorClass : inputClass
+              } resize-none`}
+              aria-invalid={Boolean(fieldErrors.away) || undefined}
             />
+            <FieldError>{fieldErrors.away}</FieldError>
           </div>
         </Section>
 
         <Section
+          id="automation-keywords"
           title="Keyword auto-reply"
           description="Automatically reply when a customer's message matches specific keywords. Only runs during business hours."
         >
@@ -362,21 +502,31 @@ export default function AutomationsView({
             </p>
           ) : (
             <div className="space-y-3">
-              {settings.keywords.map((rule, index) => (
+              {settings.keywords.map((rule, index) => {
+                const wordsError = fieldErrors[`keyword_${index}_words`];
+                const replyError = fieldErrors[`keyword_${index}_reply`];
+                const hasRuleError = Boolean(wordsError || replyError);
+
+                return (
                 <div
                   key={rule._id || index}
-                  className="rounded-xl border border-slate-200 bg-slate-50/60 p-4"
+                  className={`rounded-xl border p-4 ${
+                    hasRuleError
+                      ? "border-red-300 bg-red-50/40"
+                      : "border-slate-200 bg-slate-50/60"
+                  }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700">
                       <input
                         type="checkbox"
                         checked={rule.enabled !== false}
-                        onChange={(event) =>
+                        onChange={(event) => {
+                          clearKeywordErrors(index);
                           updateKeyword(index, {
                             enabled: event.target.checked,
-                          })
-                        }
+                          });
+                        }}
                         className="h-4 w-4 accent-emerald-600"
                       />
                       Rule {index + 1}
@@ -421,39 +571,60 @@ export default function AutomationsView({
                   </div>
 
                   <div className="mt-3">
-                    <label className={labelClass}>
+                    <label
+                      htmlFor={`automation-keyword-${index}-words`}
+                      className={labelClass}
+                    >
                       Keywords (comma-separated)
                     </label>
                     <input
+                      id={`automation-keyword-${index}-words`}
                       type="text"
                       value={(rule.keywords || []).join(",")}
-                      onChange={(event) =>
+                      onChange={(event) => {
+                        clearFieldErrors(`keyword_${index}_words`);
                         updateKeyword(index, {
                           keywords: event.target.value.split(","),
-                        })
-                      }
+                        });
+                      }}
                       placeholder="appointment,booking,schedule visit"
-                      className={inputClass}
+                      className={wordsError ? inputErrorClass : inputClass}
+                      aria-invalid={Boolean(wordsError) || undefined}
                     />
+                    <FieldError>{wordsError}</FieldError>
                   </div>
 
                   <div className="mt-3">
-                    <label className={labelClass}>Auto-reply text</label>
+                    <label
+                      htmlFor={`automation-keyword-${index}-reply`}
+                      className={labelClass}
+                    >
+                      Auto-reply text
+                    </label>
                     <textarea
+                      id={`automation-keyword-${index}-reply`}
                       rows={2}
                       value={rule.replyText}
-                      onChange={(event) =>
-                        updateKeyword(index, { replyText: event.target.value })
-                      }
+                      onChange={(event) => {
+                        clearFieldErrors(`keyword_${index}_reply`);
+                        updateKeyword(index, { replyText: event.target.value });
+                      }}
                       maxLength={1000}
                       placeholder="To book an appointment, please reply with your full name and preferred day."
-                      className={`${inputClass} resize-none`}
+                      className={`${
+                        replyError ? inputErrorClass : inputClass
+                      } resize-none`}
+                      aria-invalid={Boolean(replyError) || undefined}
                     />
+                    <FieldError>{replyError}</FieldError>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
+
+          <FieldError>{fieldErrors.keywords}</FieldError>
 
           <button
             type="button"

@@ -80,43 +80,29 @@ export function conversationScope(actor) {
   };
 }
 
-// Business ke active team members (admin + active employees)
+// Business ke active employees (owner/admin ismein shamil nahi hota)
 export async function listTeam(businessId) {
   await connectDB();
 
   const business = await Business.findById(businessId).lean();
   if (!business) return [];
 
-  const [admin, employees] = await Promise.all([
-    business.ownerId ? User.findById(business.ownerId).lean() : null,
-    User.find({
-      role: "employee",
-      active: true,
-      $or: [
-        { businessId },
-        { businessId: null, ownerId: business.ownerId },
-      ],
-    })
-      .sort({ name: 1 })
-      .lean(),
-  ]);
+  const employees = await User.find({
+    role: "employee",
+    active: true,
+    $or: [
+      { businessId },
+      { businessId: null, ownerId: business.ownerId },
+    ],
+  })
+    .sort({ name: 1 })
+    .lean();
 
-  const members = [];
-  if (admin) {
-    members.push({
-      id: String(admin._id),
-      name: admin.name,
-      role: "admin",
-    });
-  }
-  for (const employee of employees) {
-    members.push({
-      id: String(employee._id),
-      name: employee.name,
-      role: "employee",
-    });
-  }
-  return members;
+  return employees.map((employee) => ({
+    id: String(employee._id),
+    name: employee.name,
+    role: "employee",
+  }));
 }
 
 // Naam se assignee ka User _id dhoondta hai (business ka admin ya active employee)

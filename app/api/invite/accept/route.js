@@ -1,5 +1,6 @@
 import { connectDB } from "@/app/lib/db";
-import { createSession, hashPassword } from "@/app/lib/auth";
+import { hashPassword } from "@/app/lib/auth";
+import { issueOtp } from "@/app/lib/otp";
 import { jsonError, jsonOk, readJson } from "@/app/lib/api";
 import { hashInviteToken } from "@/app/lib/invites";
 import { ensureBusinessForAdmin } from "@/app/lib/business";
@@ -70,7 +71,8 @@ export async function POST(request) {
   employee.businessId = business._id;
   employee.name = name;
   employee.passwordHash = hashPassword(password);
-  employee.emailVerified = true;
+  // Pehli baar login par 2-step verification (email OTP) zaroori hai
+  employee.emailVerified = false;
   employee.onboardingComplete = true;
   employee.onboardingCompletedAt =
     employee.onboardingCompletedAt || new Date();
@@ -82,10 +84,23 @@ export async function POST(request) {
   employee.otpLastSentAt = null;
   await employee.save();
 
-  await createSession(employee);
+  // Account ban gaya — ab email par 6-digit code bhejo (session abhi nahi)
+  try {
+    await issueOtp(employee);
+  } catch (error) {
+    if (error.code === "EMAIL_SEND_FAILED") {
+      return jsonError(
+        "Your account was created, but we could not send the verification code. Please log in to request a new code.",
+        502
+      );
+    }
+    throw error;
+  }
 
   return jsonOk({
     email: employee.email,
-    next: "/inbox",
+    next: `/verify?email=${encodeURIComponent(
+      employee.email
+    )}&next=${encodeURIComponent("/inbox")}`,
   });
 }

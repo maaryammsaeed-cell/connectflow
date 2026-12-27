@@ -29,10 +29,24 @@ export function defaultAutomationSettings() {
   };
 }
 
+export function isValidTimezone(value) {
+  if (!value || typeof value !== "string") return false;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: value }).format(new Date());
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function serializeAutomationSettings(doc, fallbackTimezone = "Asia/Karachi") {
   const base = defaultAutomationSettings();
+  const fallback = isValidTimezone(fallbackTimezone)
+    ? fallbackTimezone
+    : base.timezone;
+
   if (!doc) {
-    return { ...base, timezone: fallbackTimezone || base.timezone };
+    return { ...base, timezone: fallback };
   }
 
   const days = Array.isArray(doc.businessHours?.days)
@@ -47,7 +61,7 @@ export function serializeAutomationSettings(doc, fallbackTimezone = "Asia/Karach
 
   return {
     enabled: Boolean(doc.enabled),
-    timezone: doc.timezone || fallbackTimezone || base.timezone,
+    timezone: isValidTimezone(doc.timezone) ? doc.timezone : fallback,
     businessHours: {
       days,
       open: doc.businessHours?.open || base.businessHours.open,
