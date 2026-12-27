@@ -264,7 +264,16 @@ export async function runInboundAutomation({
     const settings = await AutomationSettings.findOne({
       businessId: business._id,
     }).lean();
-    if (!settings) return;
+    if (!settings) {
+      await writeLog(
+        business._id,
+        conversation._id,
+        "automation",
+        "skipped",
+        "Automations are not configured yet. Open Automations and press Save changes."
+      );
+      return;
+    }
 
     const fresh = await Conversation.findById(conversation._id);
     if (!fresh) return;
@@ -296,7 +305,16 @@ export async function runInboundAutomation({
     }
 
     if (fresh.optedOutAt) return;
-    if (!settings.enabled) return;
+    if (!settings.enabled) {
+      await writeLog(
+        business._id,
+        fresh._id,
+        "automation",
+        "skipped",
+        "Automation master switch is OFF."
+      );
+      return;
+    }
 
     // Lead assignment (new conversation only)
     if (isNewConversation) {
@@ -325,7 +343,18 @@ export async function runInboundAutomation({
         { new: true }
       );
 
-      if (!claimed) return;
+      if (!claimed) {
+        await writeLog(
+          business._id,
+          fresh._id,
+          "away",
+          "skipped",
+          `Away message already sent recently (cooldown ${Math.round(
+            cooldownMs / (60 * 60 * 1000)
+          )}h).`
+        );
+        return;
+      }
 
       const sent = await sendReply({
         business,
@@ -344,7 +373,8 @@ export async function runInboundAutomation({
     }
 
     // Keyword auto-reply — sirf business hours mein, aur welcome se pehle priority
-    const rule = inHours ? matchKeyword(settings, inboundText) : null;
+    const matchedRule = matchKeyword(settings, inboundText);
+    const rule = inHours ? matchedRule : null;
     if (rule) {
       const ruleId = String(rule._id || rule.name || "rule");
       const cutoff = new Date(now.getTime() - 15 * 1000);
@@ -410,8 +440,44 @@ export async function runInboundAutomation({
             { $set: { welcomeSentAt: null } }
           );
         }
+        return;
       }
     }
+
+    // Agar koi reply nahi gaya to wajah log karein taake UI mein dikhe.
+    let skipReason = "No keyword rule matched and welcome message is disabled.";
+    if (matchedRule && !inHours) {
+      let localTime = "";
+      try {
+        localTime = new Intl.DateTimeFormat("en-GB", {
+          weekday: "long",
+          hour: "2-digit",
+          minute: "2-digit",
+          timeZone: settings.timezone || "Asia/Karachi",
+        }).format(now);
+      } catch {
+        localTime = "";
+      }
+      skipReason = `Keyword matched but it is outside business hours${
+        localTime ? ` (${localTime})` : ""
+      }. Add today to working days or adjust business hours.`;
+    } else if (!inHours && !away.enabled) {
+      skipReason =
+        "Message arrived outside business hours and away message is disabled.";
+    } else if (welcome.enabled && !welcome.text) {
+      skipReason = "Welcome message is enabled but its text is empty.";
+    } else if (welcome.enabled && fresh.welcomeSentAt) {
+      skipReason =
+        "Welcome message was already sent to this customer, and no keyword rule matched.";
+    }
+
+    await writeLog(
+      business._id,
+      fresh._id,
+      "automation",
+      "skipped",
+      skipReason
+    );
   } catch (error) {
     console.error("[automations] runInboundAutomation failed:", error);
   }

@@ -1,4 +1,3 @@
-import { after } from "next/server";
 import { connectDB } from "@/app/lib/db";
 import { runInboundAutomation } from "@/app/lib/automations";
 import Conversation from "@/app/models/Conversation";
@@ -120,18 +119,14 @@ export async function POST(request) {
     return new Response("Processing error", { status: 500 });
   }
 
-  // Automation ko response ke baad chalayein taake Meta ko fast 200 mile.
-  // Sirf naye saved incoming messages ke liye.
-  if (automationTasks.length > 0) {
-    after(async () => {
-      for (const task of automationTasks) {
-        try {
-          await runInboundAutomation(task);
-        } catch (error) {
-          console.error("[automations] failed:", error);
-        }
-      }
-    });
+  // Sirf naye saved incoming messages ke liye. Response se pehle await karte
+  // hain taake automation har deployment par reliably chale.
+  for (const task of automationTasks) {
+    try {
+      await runInboundAutomation(task);
+    } catch (error) {
+      console.error("[automations] failed:", error);
+    }
   }
 
   return Response.json({ received: true });

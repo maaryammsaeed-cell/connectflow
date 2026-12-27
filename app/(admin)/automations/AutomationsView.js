@@ -24,6 +24,7 @@ const LOG_TYPE_LABELS = {
   keyword: "Keyword auto-reply",
   assignment: "Lead assignment",
   opt_out: "Customer opt-out",
+  automation: "Automation check",
 };
 
 const LOG_STATUS_STYLES = {
