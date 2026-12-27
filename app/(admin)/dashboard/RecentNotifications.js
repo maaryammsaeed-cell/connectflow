@@ -21,12 +21,14 @@ const TYPE_META = {
 
 export default function RecentNotifications({
   initialNotifications = [],
+  demo = false,
 }) {
   const router = useRouter();
   const [items, setItems] = useState(initialNotifications);
   const [expanded, setExpanded] = useState(false);
 
   const load = useCallback(async () => {
+    if (demo) return;
     try {
       const response = await fetch("/api/notifications?limit=20", {
         cache: "no-store",
@@ -39,9 +41,11 @@ export default function RecentNotifications({
     } catch {
       // Keep the last known list on network errors.
     }
-  }, []);
+  }, [demo]);
 
   useEffect(() => {
+    if (demo) return undefined;
+
     const timer = setInterval(() => {
       if (typeof document === "undefined" || document.visibilityState !== "hidden") {
         load();
@@ -61,9 +65,20 @@ export default function RecentNotifications({
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", onFocus);
     };
-  }, [load]);
+  }, [demo, load]);
 
   async function handleOpen(item) {
+    if (demo) {
+      setItems((previous) =>
+        previous.map((entry) =>
+          entry.id === item.id && !entry.readAt
+            ? { ...entry, readAt: new Date().toISOString() }
+            : entry
+        )
+      );
+      return;
+    }
+
     if (!item.readAt) {
       setItems((previous) =>
         previous.map((entry) =>

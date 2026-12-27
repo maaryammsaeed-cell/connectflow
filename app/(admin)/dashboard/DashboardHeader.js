@@ -31,6 +31,7 @@ export default function DashboardHeader({
   canPush = false,
   onExport,
   exporting = false,
+  isDemo = false,
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -72,7 +73,8 @@ export default function DashboardHeader({
   }, []);
 
   function navigateWithParams(params) {
-    const query = new URLSearchParams(params).toString();
+    const nextParams = isDemo ? { ...params, demo: "true" } : params;
+    const query = new URLSearchParams(nextParams).toString();
     setRangeError("");
     setRangeOpen(false);
     startTransition(() => {

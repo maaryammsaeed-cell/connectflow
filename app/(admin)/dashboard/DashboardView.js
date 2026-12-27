@@ -135,6 +135,7 @@ export default function DashboardView({
         canPush={canPush}
         onExport={handleExport}
         exporting={exporting}
+        isDemo={isDemo}
       />
 
       <div className="mx-auto max-w-[1600px] space-y-5 px-4 py-6 sm:px-6 lg:px-8">
@@ -155,7 +156,10 @@ export default function DashboardView({
           </div>
 
           <div className="min-w-0 space-y-5">
-            <RecentNotifications initialNotifications={notifications} />
+            <RecentNotifications
+              initialNotifications={notifications}
+              demo={isDemo}
+            />
             <WhatsAppStatusCard whatsapp={whatsapp} timeZone={range.timeZone} />
             <TodaysReminders initialReminders={data?.reminders || []} />
           </div>
