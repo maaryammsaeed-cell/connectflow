@@ -156,6 +156,27 @@ export const resendSchema = z.object({
     .default(""),
 });
 
+export const forgotPasswordSchema = z.object({
+  email: emailField,
+});
+
+export const resetPasswordSchema = z
+  .object({
+    token: z
+      .string({ error: "This reset link is invalid." })
+      .trim()
+      .min(1, { error: "This reset link is invalid." })
+      .max(200, { error: "This reset link is invalid." }),
+    password: passwordField,
+    confirmPassword: z
+      .string({ error: "Passwords do not match." })
+      .max(200, { error: "Passwords do not match." }),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    error: "Passwords do not match.",
+    path: ["confirmPassword"],
+  });
+
 /* ------------------------------------------------------------------ */
 /*  Invite / team                                                      */
 /* ------------------------------------------------------------------ */

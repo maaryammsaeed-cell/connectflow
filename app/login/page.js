@@ -14,12 +14,17 @@ export default async function LoginPage({ searchParams }) {
     "/dashboard"
   );
 
+  const notice =
+    params?.reset === "1"
+      ? "Your password has been updated. Please log in with your new password."
+      : "";
+
   return (
     <AuthLayout
       title="Welcome back"
       subtitle="Log in to your dashboard with your email and password."
     >
-      <LoginForm nextPath={nextPath} />
+      <LoginForm nextPath={nextPath} notice={notice} />
     </AuthLayout>
   );
 }

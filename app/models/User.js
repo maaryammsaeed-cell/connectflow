@@ -63,6 +63,11 @@ const UserSchema = new mongoose.Schema(
     otpAttempts: { type: Number, default: 0 },
     otpLastSentAt: { type: Date, default: null },
 
+    /* --- Password reset (forgot password) --- */
+    resetTokenHash: { type: String, default: null, index: true },
+    resetExpiresAt: { type: Date, default: null },
+    resetLastSentAt: { type: Date, default: null },
+
     /* --- Onboarding --- */
     onboardingStep: { type: Number, default: 1 },
     onboardingComplete: { type: Boolean, default: false },

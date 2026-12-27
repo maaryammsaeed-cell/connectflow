@@ -12,7 +12,7 @@ import {
 import PasswordInput from "@/app/components/PasswordInput";
 import { isValidEmail } from "@/app/lib/validate";
 
-export default function LoginForm({ nextPath = "/dashboard" }) {
+export default function LoginForm({ nextPath = "/dashboard", notice = "" }) {
   const router = useRouter();
 
   const [email, setEmail] = useState("");
@@ -62,6 +62,14 @@ export default function LoginForm({ nextPath = "/dashboard" }) {
   return (
     <>
       <form onSubmit={onSubmit} className="mt-8 space-y-4" noValidate>
+        {notice ? (
+          <div
+            role="status"
+            className="rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm leading-relaxed text-emerald-800"
+          >
+            {notice}
+          </div>
+        ) : null}
         <ErrorAlert>{error}</ErrorAlert>
 
         <div>
@@ -84,9 +92,20 @@ export default function LoginForm({ nextPath = "/dashboard" }) {
         </div>
 
         <div>
-          <label htmlFor="password" className={labelClass}>
-            Password
-          </label>
+          <div className="mb-1.5 flex items-center justify-between gap-3">
+            <label
+              htmlFor="password"
+              className="block text-sm font-medium text-slate-700"
+            >
+              Password
+            </label>
+            <Link
+              href="/forgot-password"
+              className="text-xs font-semibold text-emerald-600 hover:text-emerald-700"
+            >
+              Forgot password?
+            </Link>
+          </div>
           <PasswordInput
             id="password"
             value={password}
