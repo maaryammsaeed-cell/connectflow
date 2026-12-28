@@ -121,9 +121,9 @@ export default function ForgotPasswordForm({ ttlMinutes = 30 }) {
       </form>
 
       <p className="mt-4 text-xs leading-relaxed text-slate-500">
-        For security, we only send reset links to active accounts with a
-        verified email address. If you were invited to a team and haven&apos;t
-        set a password yet, use the invite link from your invitation email.
+        For security, we only send reset links to active accounts that already
+        have a password. If you were invited to a team and haven&apos;t set a
+        password yet, use the invite link from your invitation email.
       </p>
     </>
   );

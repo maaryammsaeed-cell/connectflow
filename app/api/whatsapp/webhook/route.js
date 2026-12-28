@@ -149,7 +149,8 @@ export async function POST(request) {
         await notifyLeadCreated({ business: task.business, lead: fresh });
       }
 
-      // Urgent keyword detection on inbound messages (deduped per day).
+      // Urgent keyword detection on inbound messages (email once per day,
+      // in-app + browser push every time).
       await notifyUrgentInquiry({
         business: task.business,
         conversation: fresh,

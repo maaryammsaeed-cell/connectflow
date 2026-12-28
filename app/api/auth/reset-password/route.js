@@ -52,7 +52,7 @@ export async function POST(request) {
     );
   }
 
-  if (!user.emailVerified || !user.passwordHash) {
+  if (!user.passwordHash) {
     return jsonError(
       "This reset link is invalid or has already been used. Please request a new one.",
       400
@@ -60,6 +60,8 @@ export async function POST(request) {
   }
 
   user.passwordHash = hashPassword(password);
+  // Reset link email par aaya tha, is liye email ownership verify ho gayi.
+  user.emailVerified = true;
   user.resetTokenHash = null;
   user.resetExpiresAt = null;
   user.resetLastSentAt = null;

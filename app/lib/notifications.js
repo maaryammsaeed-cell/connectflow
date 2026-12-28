@@ -9,6 +9,7 @@ import {
 } from "@/app/lib/notificationDefaults";
 import Business from "@/app/models/Business";
 import Notification from "@/app/models/Notification";
+import NotificationEmailClaim from "@/app/models/NotificationEmailClaim";
 import NotificationPreference from "@/app/models/NotificationPreference";
 import PushSubscription from "@/app/models/PushSubscription";
 import User from "@/app/models/User";
@@ -122,13 +123,43 @@ export function matchesUrgentKeyword(text, keywords = []) {
 /* ------------------------------------------------------------------ */
 
 async function deliverEmail({ notification, owner, business }) {
+  // When a notification has an email dedupe key (e.g. urgent inquiries),
+  // only the first notification for that key may send an email.
+  let emailClaimKey = "";
+  if (notification.emailDedupeKey) {
+    emailClaimKey = `${notification.businessId}:${owner._id}:${notification.emailDedupeKey}`;
+    try {
+      await NotificationEmailClaim.create({
+        key: emailClaimKey,
+        businessId: notification.businessId,
+        recipientId: owner._id,
+        notificationId: notification._id,
+      });
+    } catch (error) {
+      if (error?.code === 11000) return; // Email already sent for this key
+      console.error(
+        "[notifications] email dedupe claim failed:",
+        error?.message || error
+      );
+      return;
+    }
+  }
+
   // Atomic claim blocks concurrent sends for the same event.
   const claimed = await Notification.findOneAndUpdate(
     { _id: notification._id, emailClaimedAt: null },
     { $set: { emailClaimedAt: new Date() } },
     { new: true }
   ).lean();
-  if (!claimed) return;
+  if (!claimed) {
+    // No send will happen from this call; free the dedupe slot if we took it.
+    if (emailClaimKey) {
+      await NotificationEmailClaim.deleteOne({ key: emailClaimKey }).catch(
+        () => {}
+      );
+    }
+    return;
+  }
 
   try {
     const { subject, html, text } = renderNotificationEmail({
@@ -156,6 +187,13 @@ async function deliverEmail({ notification, owner, business }) {
         },
       }
     ).catch(() => {});
+
+    // Free the dedupe slot so a later urgent message can retry the email.
+    if (emailClaimKey) {
+      await NotificationEmailClaim.deleteOne({ key: emailClaimKey }).catch(
+        () => {}
+      );
+    }
   }
 }
 
@@ -224,6 +262,7 @@ export async function notifyOwner({
   link = "",
   entityId = "",
   dedupeKey,
+  emailDedupeKey = "",
 }) {
   try {
     if (!businessId || !OWNER_NOTIFICATION_TYPES.includes(type)) return null;
@@ -254,6 +293,7 @@ export async function notifyOwner({
         link: clip(link, 300),
         entityId: clip(entityId, 120),
         dedupeKey: clip(dedupeKey, 200),
+        emailDedupeKey: clip(emailDedupeKey, 200),
         inApp: Boolean(channels.inApp),
       });
     } catch (error) {
@@ -482,6 +522,7 @@ export async function notifyUrgentInquiry({ business, conversation, message }) {
   const dayKey = dateKeyInTimeZone(new Date(), business.timezone);
   const name = displayName(conversation);
   const excerpt = clip(message.body, 240);
+  const messageKey = String(message._id || message.waMessageId || Date.now());
 
   await notifyOwner({
     businessId,
@@ -490,6 +531,9 @@ export async function notifyUrgentInquiry({ business, conversation, message }) {
     body: `Matched "${matched}" — "${excerpt}"`,
     link: `/inbox?c=${conversation._id}`,
     entityId: String(conversation._id),
-    dedupeKey: `urgent:${conversation._id}:${dayKey}`,
+    // Har urgent message apni alag in-app + browser push notification banati
+    // hai, lekin email sirf ek baar (per conversation per day) jati hai.
+    dedupeKey: `urgent:${conversation._id}:${messageKey}`,
+    emailDedupeKey: `urgent:${conversation._id}:${dayKey}`,
   });
 }

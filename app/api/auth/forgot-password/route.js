@@ -34,14 +34,11 @@ export async function POST(request) {
 
   const user = await User.findOne({ email: parsed.data.email });
 
-  // Sirf active, verified accounts jinke paas password hai.
-  // Pending invites apna invite link use karein, reset link nahi.
-  if (
-    !user ||
-    user.active === false ||
-    !user.emailVerified ||
-    !user.passwordHash
-  ) {
+  // Sirf active accounts jinke paas password already hai.
+  // Pending invites (password set nahi hua) apna invite link use karein.
+  // Email verified na hon to bhi reset link bhejte hain — link email par
+  // aane ka matlab hi ye hai ke user us email ka malik hai.
+  if (!user || user.active === false || !user.passwordHash) {
     return jsonOk({ message: GENERIC_MESSAGE });
   }
 

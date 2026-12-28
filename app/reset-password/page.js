@@ -34,7 +34,7 @@ export default async function ResetPasswordPage({ searchParams }) {
         state = { status: "expired" };
       } else if (user.active === false) {
         state = { status: "inactive" };
-      } else if (!user.emailVerified || !user.passwordHash) {
+      } else if (!user.passwordHash) {
         state = { status: "invalid" };
       } else {
         state = { status: "valid", token, email: user.email };

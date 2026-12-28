@@ -22,6 +22,9 @@ const NotificationSchema = new mongoose.Schema(
     entityId: { type: String, default: "" },
     // Stable per-event key; unique per business + recipient to block duplicates.
     dedupeKey: { type: String, required: true },
+    // Optional key shared by events that should email only once (e.g. urgent
+    // inquiry emails once per conversation per day; in-app/push still repeat).
+    emailDedupeKey: { type: String, default: "" },
 
     // False when the business disabled the in-app channel for this event.
     // The document is still stored for dedupe / audit.
