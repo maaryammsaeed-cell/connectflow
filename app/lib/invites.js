@@ -16,26 +16,41 @@ export function inviteExpiryDate(hours = INVITE_TTL_HOURS) {
   return new Date(Date.now() + hours * 60 * 60 * 1000);
 }
 
-// Request se website ka base URL nikalta hai (email link ke liye)
+function isLocalBaseUrl(value) {
+  return /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(
+    String(value || "")
+  );
+}
+
+// Request se website ka base URL nikalta hai (email link ke liye).
+// Agar configured URL local/LAN address hai lekin request public host se
+// aa rahi hai (e.g. production), to public request host ko prefer karte hain.
 export function baseUrlFromRequest(request) {
   const configured =
     process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || "";
-  if (configured) return configured.replace(/\/+$/, "");
-
+  const forwardedHost = String(request.headers.get("x-forwarded-host") || "")
+    .split(",")[0]
+    .trim();
+  const host = forwardedHost || request.headers.get("host") || "";
+  const proto =
+    String(request.headers.get("x-forwarded-proto") || "")
+      .split(",")[0]
+      .trim() ||
+    (host.startsWith("localhost") || host.startsWith("127.0.0.1")
+      ? "http"
+      : "https");
+  const requestBase = host ? `${proto}://${host}` : "";
+  const publicHost = Boolean(host) && !isLocalBaseUrl(requestBase);
   const origin = request.headers.get("origin");
-  if (origin) return origin.replace(/\/+$/, "");
 
-  const host = request.headers.get("host");
-  if (host) {
-    const proto =
-      request.headers.get("x-forwarded-proto") ||
-      (host.startsWith("localhost") || host.startsWith("127.0.0.1")
-        ? "http"
-        : "https");
-    return `${proto}://${host}`;
+  if (configured && !(isLocalBaseUrl(configured) && publicHost)) {
+    return configured.replace(/\/+$/, "");
   }
+  if (publicHost) return requestBase;
+  if (origin) return origin.replace(/\/+$/, "");
+  if (requestBase) return requestBase;
 
-  return "http://localhost:3000";
+  return (configured || "http://localhost:3000").replace(/\/+$/, "");
 }
 
 function escapeHtml(value) {

@@ -40,7 +40,6 @@ function updatedLabel(value) {
 
 export default function InboxContactPanel({
   conversation,
-  ownerName,
   canDelete = false,
 }) {
   const router = useRouter();
@@ -217,7 +216,7 @@ export default function InboxContactPanel({
           <div className="flex items-center justify-between gap-3">
             <dt className="text-slate-500">Assigned To</dt>
             <dd className="truncate font-medium text-slate-800">
-              {conversation.assignedTo || ownerName || "Unassigned"}
+              {conversation.assignedTo || "Unassigned"}
             </dd>
           </div>
           <div className="flex items-center justify-between gap-3">

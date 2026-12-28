@@ -111,9 +111,6 @@ export default async function LeadsPage() {
     for (const member of members) {
       if (member.name) teamSet.add(member.name);
     }
-    for (const lead of leads) {
-      if (lead.assignedTo) teamSet.add(lead.assignedTo);
-    }
   } else {
     teamSet.add(actor.user.name);
   }

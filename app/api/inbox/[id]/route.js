@@ -87,8 +87,20 @@ export async function PATCH(request, { params }) {
         ? data.assignedTo.trim().slice(0, 80)
         : "";
 
-    update.assignedTo = name;
-    update.assignedToId = await resolveAssigneeId(actor.businessId, name);
+    if (name) {
+      const assigneeId = await resolveAssigneeId(actor.businessId, name);
+      if (!assigneeId) {
+        return jsonError(
+          "You can only assign conversations to an active employee.",
+          400
+        );
+      }
+      update.assignedTo = name;
+      update.assignedToId = assigneeId;
+    } else {
+      update.assignedTo = "";
+      update.assignedToId = null;
+    }
   }
 
   if ("notes" in data) {

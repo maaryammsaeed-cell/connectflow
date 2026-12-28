@@ -27,6 +27,7 @@ const ICON_PATHS = {
   check: "M20 6L9 17l-5-5",
   shield: "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z",
   clock: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2",
+  lock: "M7 11V7a5 5 0 0 1 10 0v4M5 11h14a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2z",
 };
 
 function Icon({ name, className = "h-4 w-4" }) {
@@ -248,12 +249,117 @@ function InviteModal({ open, onClose, onInvited }) {
   );
 }
 
+function ResetLinkModal({ data, onClose }) {
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!data) return;
+    setCopied(false);
+    function onKeyDown(event) {
+      if (event.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [data, onClose]);
+
+  if (!data) return null;
+
+  async function handleCopy() {
+    try {
+      await navigator.clipboard.writeText(data.url);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="reset-link-title"
+    >
+      <div className="w-full max-w-md overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl">
+        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4">
+          <div>
+            <h2
+              id="reset-link-title"
+              className="text-base font-semibold text-slate-900"
+            >
+              Password reset link
+            </h2>
+            <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
+              Share this one-time link with{" "}
+              <span className="font-semibold text-slate-700">
+                {data.member.name}
+              </span>{" "}
+              ({data.member.email}).
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+          >
+            <Icon name="close" className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="px-5 py-5">
+          <label htmlFor="employee-reset-link" className={labelClass}>
+            Reset link
+          </label>
+          <textarea
+            id="employee-reset-link"
+            readOnly
+            rows={3}
+            value={data.url}
+            onFocus={(event) => event.target.select()}
+            className="mt-1.5 w-full resize-none break-all rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 font-mono text-[11px] leading-relaxed text-slate-700 outline-none focus:border-emerald-400"
+          />
+
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-200"
+          >
+            <Icon name={copied ? "check" : "mail"} className="h-4 w-4" />
+            {copied ? "Link copied" : "Copy link"}
+          </button>
+
+          <div className="mt-4 rounded-xl border border-amber-100 bg-amber-50 px-3.5 py-3 text-[12px] leading-relaxed text-amber-800">
+            <p className="font-semibold">Important</p>
+            <p className="mt-0.5">
+              Send this link to the employee on WhatsApp and ask them to open
+              it. The link expires in {data.expiresInMinutes} minutes and works
+              only once. After setting a new password, they can log in at the
+              login page with that password. Generating a new link replaces
+              any earlier link.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="mt-4 w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+          >
+            Done
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function TeamView({ members, businessName }) {
   const router = useRouter();
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [busyId, setBusyId] = useState("");
   const [notice, setNotice] = useState(null);
+  const [resetLink, setResetLink] = useState(null);
 
   useEffect(() => {
     if (!notice) return;
@@ -330,6 +436,33 @@ export default function TeamView({ members, businessName }) {
       setNotice({
         tone: "error",
         text: err.message || "Unable to revoke the invitation.",
+      });
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function handleResetLink(member) {
+    setBusyId(`${member.id}:reset`);
+    try {
+      const res = await fetch(`/api/team/${member.id}/reset-link`, {
+        method: "POST",
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || "Unable to create a reset link.");
+      }
+
+      setResetLink({
+        member,
+        url: data.resetUrl,
+        expiresInMinutes: data.expiresInMinutes || 30,
+      });
+    } catch (err) {
+      setNotice({
+        tone: "error",
+        text: err.message || "Unable to create a reset link.",
       });
     } finally {
       setBusyId("");
@@ -459,7 +592,9 @@ export default function TeamView({ members, businessName }) {
                   const resendBusy = busyId === `${member.id}:resend`;
                   const revokeBusy = busyId === `${member.id}:revoke`;
                   const toggleBusy = busyId === `${member.id}:toggle`;
-                  const anyBusy = resendBusy || revokeBusy || toggleBusy;
+                  const resetBusy = busyId === `${member.id}:reset`;
+                  const anyBusy =
+                    resendBusy || revokeBusy || toggleBusy || resetBusy;
 
                   return (
                     <tr
@@ -561,15 +696,26 @@ export default function TeamView({ members, businessName }) {
                               {toggleBusy ? "Saving..." : "Activate"}
                             </button>
                           ) : (
-                            <button
-                              type="button"
-                              onClick={() => handleToggleActive(member)}
-                              disabled={anyBusy}
-                              className={`${smallButton} border-slate-200 text-slate-600 hover:bg-slate-50`}
-                            >
-                              <Icon name="userX" className="h-3.5 w-3.5" />
-                              {toggleBusy ? "Saving..." : "Deactivate"}
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleResetLink(member)}
+                                disabled={anyBusy}
+                                className={`${smallButton} border-emerald-200 text-emerald-700 hover:bg-emerald-50`}
+                              >
+                                <Icon name="lock" className="h-3.5 w-3.5" />
+                                {resetBusy ? "Creating..." : "Reset password"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleToggleActive(member)}
+                                disabled={anyBusy}
+                                className={`${smallButton} border-slate-200 text-slate-600 hover:bg-slate-50`}
+                              >
+                                <Icon name="userX" className="h-3.5 w-3.5" />
+                                {toggleBusy ? "Saving..." : "Deactivate"}
+                              </button>
+                            </>
                           )}
                         </div>
                       </td>
@@ -611,7 +757,9 @@ export default function TeamView({ members, businessName }) {
         <p className="mt-4 text-[12px] leading-relaxed text-slate-400">
           Invitation links are sent by email and remain valid for 72 hours.
           Employees create their own password during onboarding, so admins
-          never need to share credentials.
+          never need to share credentials. If an employee forgets their
+          password, use Reset password to generate a one-time link they can
+          open to choose a new one.
         </p>
       </div>
 
@@ -620,6 +768,8 @@ export default function TeamView({ members, businessName }) {
         onClose={() => setInviteOpen(false)}
         onInvited={handleInvited}
       />
+
+      <ResetLinkModal data={resetLink} onClose={() => setResetLink(null)} />
 
       {notice ? (
         <div

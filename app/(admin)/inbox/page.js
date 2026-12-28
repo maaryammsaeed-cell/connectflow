@@ -63,17 +63,56 @@ export default async function InboxPage({ searchParams }) {
   }
 
   const members = await listTeam(actor.businessId);
-  const assignedNames = conversations
-    .map((item) => item.assignedTo)
-    .filter(Boolean);
+
+  // Sirf active employees assignable hain. Purani conversations jo admin ya
+  // pending/removed invite ko assign hain, unhe unassign kar dete hain.
+  if (actor.isAdmin) {
+    const activeNames = new Set(
+      members.map((member) => member.name).filter(Boolean)
+    );
+    const activeIds = new Set(members.map((member) => String(member.id)));
+
+    const isValidAssignment = (conversation) => {
+      if (!conversation.assignedTo && !conversation.assignedToId) return true;
+      if (conversation.assignedToId) {
+        return (
+          activeIds.has(String(conversation.assignedToId)) &&
+          (!conversation.assignedTo || activeNames.has(conversation.assignedTo))
+        );
+      }
+      return activeNames.has(conversation.assignedTo);
+    };
+
+    const staleConversations = conversations.filter(
+      (conversation) => !isValidAssignment(conversation)
+    );
+    const staleSelected =
+      selected && !isValidAssignment(selected.conversation);
+    const staleIds = [
+      ...staleConversations.map((conversation) => conversation._id),
+      ...(staleSelected ? [selected.conversation._id] : []),
+    ];
+
+    if (staleIds.length > 0) {
+      await Conversation.updateMany(
+        { _id: { $in: staleIds }, businessId: actor.businessId },
+        { $set: { assignedTo: "", assignedToId: null } }
+      );
+      for (const conversation of staleConversations) {
+        conversation.assignedTo = "";
+        conversation.assignedToId = null;
+      }
+      if (staleSelected) {
+        selected.conversation.assignedTo = "";
+        selected.conversation.assignedToId = null;
+      }
+    }
+  }
 
   const team = actor.isAdmin
-    ? [
-        ...new Set([
-          ...members.map((member) => member.name),
-          ...assignedNames,
-        ]),
-      ].sort((a, b) => a.localeCompare(b))
+    ? [...new Set(members.map((member) => member.name).filter(Boolean))].sort(
+        (a, b) => a.localeCompare(b)
+      )
     : [actor.user.name];
 
   return (

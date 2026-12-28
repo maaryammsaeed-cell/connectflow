@@ -59,7 +59,15 @@ export async function POST(request) {
       typeof data.assignedTo === "string"
         ? data.assignedTo.trim().slice(0, 80)
         : "";
-    assignedToId = await resolveAssigneeId(actor.businessId, assignedTo);
+    assignedToId = assignedTo
+      ? await resolveAssigneeId(actor.businessId, assignedTo)
+      : null;
+    if (assignedTo && !assignedToId) {
+      return jsonError(
+        "You can only assign leads to an active employee.",
+        400
+      );
+    }
   } else {
     // A lead created by an employee is automatically assigned to them
     assignedTo = actor.user.name;

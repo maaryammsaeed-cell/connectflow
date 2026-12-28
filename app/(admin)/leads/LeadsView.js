@@ -103,7 +103,7 @@ function StatCard({ stat }) {
   );
 }
 
-function LeadMenu({ lead, ownerName, onUpdate, onNotice, canAssign = true }) {
+function LeadMenu({ lead, onUpdate, onNotice, canAssign = true }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [pos, setPos] = useState({ top: 0, left: 0 });
@@ -242,20 +242,6 @@ function LeadMenu({ lead, ownerName, onUpdate, onNotice, canAssign = true }) {
                 <Icon name="close" className="h-4 w-4" />
                 Mark as Lost
               </button>
-
-              {canAssign && ownerName && lead.assignedTo !== ownerName ? (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() =>
-                    run({ assignedTo: ownerName }, `Assigned to ${ownerName}.`)
-                  }
-                  className={`${itemClass} text-slate-700 hover:bg-slate-50`}
-                >
-                  <Icon name="user" className="h-4 w-4 text-slate-400" />
-                  Assign to me
-                </button>
-              ) : null}
 
               {canAssign && lead.assignedTo ? (
                 <button
@@ -756,7 +742,6 @@ export default function LeadsView({
 
                           <LeadMenu
                             lead={lead}
-                            ownerName={ownerName}
                             onUpdate={updateLead}
                             onNotice={setNotice}
                             canAssign={isAdmin}

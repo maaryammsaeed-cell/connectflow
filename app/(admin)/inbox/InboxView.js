@@ -93,8 +93,9 @@ export default function InboxView({
     };
   }, [router]);
 
+  // Admin khud assign nahi ho sakta, is liye "Mine" tab sirf employees ke liye
   const filters = isAdmin
-    ? INBOX_FILTERS
+    ? INBOX_FILTERS.filter((tab) => tab.key !== "mine")
     : INBOX_FILTERS.filter(
         (tab) => tab.key !== "unassigned" && tab.key !== "mine"
       );
@@ -300,7 +301,6 @@ export default function InboxView({
       {selected ? (
         <InboxContactPanel
           conversation={selected.conversation}
-          ownerName={ownerName}
           canDelete={isAdmin}
         />
       ) : null}

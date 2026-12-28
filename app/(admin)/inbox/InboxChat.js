@@ -127,13 +127,7 @@ export default function InboxChat({
                 className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-700 outline-none focus:border-emerald-400"
               >
                 <option value="">Unassigned</option>
-                {[
-                  ...new Set([
-                    ...team.filter(Boolean),
-                    ...(assigned ? [assigned] : []),
-                    ...(ownerName ? [ownerName] : []),
-                  ]),
-                ].map((name) => (
+                {[...new Set(team.filter(Boolean))].map((name) => (
                   <option key={name} value={name}>
                     {name}
                   </option>

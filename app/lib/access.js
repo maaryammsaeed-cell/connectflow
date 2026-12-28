@@ -90,6 +90,8 @@ export async function listTeam(businessId) {
   const employees = await User.find({
     role: "employee",
     active: true,
+    // Pending invites abhi employees nahi hain — sirf accepted accounts
+    inviteTokenHash: null,
     $or: [
       { businessId },
       { businessId: null, ownerId: business.ownerId },
@@ -115,11 +117,15 @@ export async function resolveAssigneeId(businessId, name) {
   const business = await Business.findById(businessId).lean();
   if (!business) return null;
 
+  // Assign sirf active employees ko ho sakta hai (admin ya pending invite ko nahi)
   const member = await User.findOne({
     name: clean,
+    role: "employee",
+    active: true,
+    inviteTokenHash: null,
     $or: [
-      { _id: business.ownerId },
-      { businessId, role: "employee", active: true },
+      { businessId },
+      { businessId: null, ownerId: business.ownerId },
     ],
   }).lean();
 
