@@ -25,7 +25,6 @@ const ADMIN_ITEMS = [
 const EMPLOYEE_ITEMS = [
   { label: "My Inbox", href: "/inbox", icon: "inbox", badgeKey: "inbox" },
   { label: "Assigned Leads", href: "/leads", icon: "users" },
-  { label: "Contacts", href: "/contacts", icon: "contacts" },
   { label: "Reminders", href: "/reminders", icon: "bell" },
   { label: "My Profile", href: "/profile", icon: "profile" },
   { label: "Settings", href: "/settings", icon: "settings" },
@@ -41,8 +40,6 @@ const ICONS = {
     "M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0",
   team:
     "M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 7a4 4 0 1 0 0 8 4 4 0 0 0 0-8",
-  contacts:
-    "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
   profile:
     "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8",
       automation: "M13 2L3 14h7l-1 8 10-12h-7l1-8z",
