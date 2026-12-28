@@ -6,6 +6,7 @@ import { isValidEmail, isValidOtp, normalizeEmail } from "@/app/lib/validate";
 import { jsonError, jsonOk, readJson } from "@/app/lib/api";
 import { limitIp, limitKey } from "@/app/lib/rateLimit";
 import { verifySchema, validateBody } from "@/app/lib/schemas";
+import { safeNextPath } from "@/app/lib/nav";
 
 export const runtime = "nodejs";
 
